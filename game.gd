@@ -1,4 +1,3 @@
-
 extends Node2D
 
 const AGENT_CONTROLLER = preload("res://scripts/multi_agent/agent_controller.gd")
@@ -461,7 +460,7 @@ func assign_agent_roles() -> void:
 
 	# Menjalankan pengujian komunikasi Coordinator dan Attacker
 	_test_coordinator_attacker()
-	
+
 # Menguji distribusi keputusan Coordinator
 func _test_coordinator_attacker() -> void:
 	if coordinator_agent == null:

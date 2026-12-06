@@ -113,7 +113,8 @@ func receive_instruction(instruction: Dictionary) -> bool:
 		return false
 
 	# Mengambil jenis tindakan yang diberikan oleh Coordinator
-	var action = str(instruction.get("action", ""))
+	# Mengubah action menjadi huruf kapital agar konsisten
+	var action = str(instruction.get("action", "")).to_upper()
 
 	# Menampilkan informasi instruksi yang diterima untuk debugging
 	print("")
@@ -184,6 +185,7 @@ func receive_instruction(instruction: Dictionary) -> bool:
 
 	# Menyimpan instruksi asli dari Coordinator sebagai instruksi aktif
 	current_instruction = instruction.duplicate(true)
+	current_instruction["action"] = action
 
 	# Menampilkan informasi penerusan instruksi untuk debugging
 	print("Instruksi diteruskan kepada NPC: ", agent_id)
@@ -201,7 +203,7 @@ func receive_instruction(instruction: Dictionary) -> bool:
 # Memvalidasi instruksi sebelum dijalankan
 func _validate_instruction(instruction: Dictionary) -> bool:
 	# Mengambil jenis tindakan yang terdapat dalam instruksi
-	var action = str(instruction.get("action", ""))
+	var action = str(instruction.get("action", "")).to_upper()
 
 	# Memeriksa apakah action termasuk tindakan yang didukung
 	match action:

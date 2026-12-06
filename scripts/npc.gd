@@ -1,4 +1,3 @@
-
 extends CharacterBody2D
 
 const UCS = preload("res://scripts/ucs.gd")

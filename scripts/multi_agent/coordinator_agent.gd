@@ -42,8 +42,10 @@ func setup(assignment: Dictionary) -> bool:
 		push_warning("NPC yang dipilih bukan memiliki role COORDINATOR.")
 		return false
 
+	# Menyimpan NPC yang memiliki role Coordinator
 	coordinator = assigned_coordinator
 
+	# Membersihkan data agent dari inisialisasi sebelumnya
 	attackers.clear()
 	trackers.clear()
 	latest_reports.clear()
@@ -62,6 +64,7 @@ func setup(assignment: Dictionary) -> bool:
 
 		var attacker = AttackerAgent.new()
 
+		# Menginisialisasi Attacker dengan NPC yang sudah dibagikan Controller
 		if attacker.setup(enemy):
 			attackers.append(attacker)
 
@@ -69,7 +72,7 @@ func setup(assignment: Dictionary) -> bool:
 			attacker.report_sent.connect(receive_report)
 
 	# Menyimpan NPC yang memiliki role Tracker
-	# Pengelolaan Tracker Agent akan dihubungkan setelah script tersedia.
+	# Pengelolaan Tracker Agent akan dihubungkan dengan implementasi Zahra
 	var assigned_trackers: Array = assignment.get("trackers", [])
 
 	for enemy in assigned_trackers:
@@ -89,9 +92,12 @@ func setup(assignment: Dictionary) -> bool:
 
 # Memperbarui seluruh agent yang dikelola Coordinator
 func update(delta: float) -> void:
+	if not is_active():
+		return
+
 	# Memperbarui setiap Attacker yang masih aktif
 	for attacker in attackers:
-		if attacker.is_active():
+		if is_instance_valid(attacker) and attacker.is_active():
 			attacker.update(delta)
 
 	# Memeriksa batas waktu respons LLM
@@ -110,7 +116,7 @@ func collect_game_state(player: CharacterBody2D) -> Dictionary:
 		push_warning("Coordinator gagal: Player tidak valid.")
 		return {}
 
-	if not is_instance_valid(coordinator):
+	if not is_active():
 		push_warning("Coordinator NPC tidak valid.")
 		return {}
 
@@ -124,7 +130,7 @@ func collect_game_state(player: CharacterBody2D) -> Dictionary:
 
 	# Mengumpulkan kondisi setiap Attacker
 	for attacker in attackers:
-		if not attacker.is_active():
+		if not is_instance_valid(attacker) or not attacker.is_active():
 			continue
 
 		var report = attacker.get_report()
@@ -133,6 +139,7 @@ func collect_game_state(player: CharacterBody2D) -> Dictionary:
 			game_state["attackers"].append(report)
 
 	# Mengumpulkan kondisi setiap Tracker
+	# Data dasar NPC digunakan sampai TrackerAgent milik Zahra terintegrasi
 	for enemy in trackers:
 		if is_instance_valid(enemy):
 			game_state["trackers"].append(_get_agent_data(enemy))
@@ -141,6 +148,9 @@ func collect_game_state(player: CharacterBody2D) -> Dictionary:
 
 # Meminta strategi berdasarkan kondisi permainan
 func request_strategy(player: CharacterBody2D) -> void:
+	if not is_active():
+		return
+
 	if waiting_for_decision:
 		print("Coordinator masih menunggu keputusan LLM.")
 		return
@@ -157,10 +167,14 @@ func request_strategy(player: CharacterBody2D) -> void:
 	print("Coordinator mengirim kondisi permainan ke LLM.")
 
 	# Mengirim kondisi permainan melalui signal
+	# Zahra menghubungkan signal ini dengan proses pemanggilan Groq API
 	strategy_requested.emit(current_state)
 
 # Menerima keputusan dari LLM
 func receive_decision(decision: Dictionary) -> void:
+	if not is_active():
+		return
+
 	if decision.is_empty():
 		waiting_for_decision = false
 		strategy_elapsed = 0.0
@@ -245,7 +259,7 @@ func _validate_decision(decision: Dictionary) -> bool:
 
 # Memeriksa instruksi yang diberikan kepada Attacker
 func _validate_attacker_instruction(instruction: Dictionary) -> bool:
-	var action = str(instruction.get("action", ""))
+	var action = str(instruction.get("action", "")).to_upper()
 
 	match action:
 		"ATTACK", "CHASE", "HOLD":
@@ -264,7 +278,7 @@ func _validate_attacker_instruction(instruction: Dictionary) -> bool:
 				if not position_data.has("x") or not position_data.has("y"):
 					return false
 
-				return _is_numeric(position_data["x"]) and _is_numeric(position_data["y"])
+				return _is_numeric(position_data["x"]) and _is_numeric(position_data["y"]) and is_finite(float(position_data["x"])) and is_finite(float(position_data["y"]))
 
 			return false
 
@@ -272,7 +286,7 @@ func _validate_attacker_instruction(instruction: Dictionary) -> bool:
 			return false
 
 # Memeriksa apakah nilai merupakan angka
-func _is_numeric(value) -> bool:
+func _is_numeric(value: Variant) -> bool:
 	return typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
 
 # Membagikan instruksi kepada seluruh agent
@@ -298,8 +312,7 @@ func distribute_instructions() -> void:
 
 	# Membagikan instruksi kepada setiap Attacker
 	for attacker in attackers:
-		if not attacker.is_active():
-			print("Attacker tidak aktif: ", attacker.agent_id)
+		if not is_instance_valid(attacker) or not attacker.is_active():
 			continue
 
 		var instruction: Dictionary = {}
@@ -326,9 +339,10 @@ func distribute_instructions() -> void:
 		print("Instruksi berhasil diteruskan ke: ", attacker.agent_id)
 
 	# Meneruskan instruksi kepada Tracker melalui signal
+	# TrackerAgent milik Zahra dapat menerima instruksi melalui koneksi signal ini
 	var tracker_instruction: Dictionary = current_decision.get("tracker_instruction", {})
 
-	if not tracker_instruction.is_empty():
+	if not tracker_instruction.is_empty() and not trackers.is_empty():
 		print("")
 		print("Mengirim instruksi kepada Tracker: ", tracker_instruction)
 
@@ -357,7 +371,7 @@ func receive_report(agent_id: String, report: Dictionary) -> void:
 # Meminta seluruh Attacker mengirim laporan terbaru
 func request_agent_reports() -> void:
 	for attacker in attackers:
-		if attacker.is_active():
+		if is_instance_valid(attacker) and attacker.is_active():
 			attacker.request_report()
 
 # Menghapus seluruh laporan agent
@@ -366,6 +380,9 @@ func clear_reports() -> void:
 
 # Mengumpulkan informasi posisi dan status NPC
 func _get_agent_data(enemy: CharacterBody2D) -> Dictionary:
+	if not is_instance_valid(enemy):
+		return {}
+
 	var data: Dictionary = {
 		"agent_id": str(enemy.get_meta("agent_id", enemy.name)),
 		"agent_role": str(enemy.get_meta("agent_role", "UNKNOWN")),
@@ -385,4 +402,4 @@ func _get_agent_data(enemy: CharacterBody2D) -> Dictionary:
 
 # Memeriksa apakah Coordinator masih aktif
 func is_active() -> bool:
-	return is_instance_valid(coordinator)
+	return is_instance_valid(coordinator) and coordinator.is_inside_tree()
