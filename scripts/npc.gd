@@ -1,3 +1,4 @@
+
 extends CharacterBody2D
 
 const UCS = preload("res://scripts/ucs.gd")
@@ -15,8 +16,7 @@ enum PathfindingMode {
 
 @export var pathfinding_mode: PathfindingMode = PathfindingMode.UCS
 
-# PATHFINDING OBJECT
-
+# Objek pathfinding
 var grid
 var player
 
@@ -24,45 +24,41 @@ var ucs
 var astar
 var heuristic
 
+# Target dan instruksi agent
+var current_target: Node2D
+var target_position: Vector2 = Vector2.ZERO
+var has_target_position: bool = false
+var agent_instruction: Dictionary = {}
+var is_holding: bool = false
 
-# CURRENT PATH
+# Path yang sedang digunakan
 var current_path: Array[Vector2i] = []
 var expanded_nodes: Array[Vector2i] = []
 var path_index: int = 0
 
-# REPLANNING
+# Pengaturan replanning
 var replan_timer: float = 0.0
-var last_player_cell: Vector2i = Vector2i(-999, -999)
+var last_target_cell: Vector2i = Vector2i(-999, -999)
 
-# STATUS
+# Status NPC
 var path_status: String = "INITIALIZING"
 
-# CUMULATIVE STATISTICS
-# INI TIDAK DI-RESET SETIAP REPLAN
-# Total semua node yang diexpand dari awal
-# NPC mulai mengejar sampai sekarang.
+# Statistik kumulatif
+# Tidak di-reset setiap kali replanning dilakukan.
 var total_expanded_nodes: int = 0
-
-# Total node path yang BENAR-BENAR sudah dilewati NPC.
 var total_path_nodes: int = 0
-
-# Total biaya gerakan aktual NPC.
-# Karena setiap gerakan antar-cell = 1,
-# setiap cell yang dilewati menambah 1.
 var total_path_cost: float = 0.0
-
-# Berapa kali pathfinding dijalankan.
 var total_replans: int = 0
 
-# STATISTIK SEARCH TERAKHIR
-# Ini hanya untuk informasi tambahan.
-
+# Statistik pencarian terakhir
 var last_search_cost: float = INF
 var last_search_expanded: int = 0
 var last_search_path_nodes: int = 0
 var last_start_cell: Vector2i = Vector2i(-1, -1)
 var last_goal_cell: Vector2i = Vector2i(-1, -1)
 
+
+# Memilih algoritma pathfinding dari menu
 func apply_selected_pathfinding() -> void:
 	match Global.selected_pathfinding:
 		"ucs":
@@ -79,12 +75,18 @@ func apply_selected_pathfinding() -> void:
 
 	print("ALGORITHM SELECTED: ", get_mode_name())
 
-# READY
+
+# Inisialisasi NPC
 func _ready():
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	apply_selected_pathfinding()
+
 	grid = get_parent().get_node("Grid")
 	player = get_parent().get_node("Player")
+
+	# Semua NPC menggunakan Player yang sama sebagai target awal.
+	current_target = player
+
 	ucs = UCS.new(grid)
 	astar = AStarSearch.new()
 	heuristic = Heuristic.new()
@@ -93,62 +95,160 @@ func _ready():
 	print("================================")
 	print("          NPC READY")
 	print("================================")
-
 	print("NPC position    : ", global_position)
-
 	print("Player position : ", player.global_position)
-
 	print("Algorithm       : ", get_mode_name())
-
 	print("================================")
-
 
 	# Mulai pengejaran
 	update_path()
 
 
-# PHYSICS
+# Mengatur pergerakan NPC
 func _physics_process(delta):
 	if grid == null or player == null:
 		velocity = Vector2.ZERO
 		return
 
+	if is_holding:
+		velocity = Vector2.ZERO
+		return
+
 	replan_timer -= delta
 
-	var player_cell = grid.world_to_cell(
-		player.global_position
+	var target_cell = grid.world_to_cell(
+		get_current_target_position()
 	)
 
-
-	# =====================================================
-	# PLAYER PINDAH CELL
-	# =====================================================
-
-	if player_cell != last_player_cell:
-		last_player_cell = player_cell
+	# Mencari ulang jalur ketika target berpindah cell
+	if target_cell != last_target_cell:
+		last_target_cell = target_cell
 		replan_timer = REPLAN_INTERVAL
 		update_path()
 
-
-	# =====================================================
-	# KALAU PATH KOSONG
-	# =====================================================
-
+	# Mencari ulang jalur ketika path kosong
 	elif (
 		replan_timer <= 0.0
 		and current_path.is_empty()
 	):
-
 		replan_timer = REPLAN_INTERVAL
 		update_path()
 
-
-	# Ikuti path
+	# Mengikuti path
 	follow_path()
 
 
-# UPDATE PATH
+# Menerima instruksi dari Coordinator
+func receive_instruction(instruction: Dictionary) -> void:
+	if instruction.is_empty():
+		return
+
+	agent_instruction = instruction.duplicate(true)
+
+	var target_type = str(instruction.get("target_type", "PLAYER"))
+
+	match target_type:
+		"PLAYER":
+			current_target = player
+			has_target_position = false
+			is_holding = false
+
+		"POSITION":
+			var new_position = instruction.get("target_position", null)
+
+			if new_position is Vector2:
+				target_position = new_position
+			elif new_position is Dictionary:
+				target_position = Vector2(
+					float(new_position.get("x", 0.0)),
+					float(new_position.get("y", 0.0))
+				)
+			else:
+				push_warning("Format target_position tidak valid.")
+				return
+
+			current_target = null
+			has_target_position = true
+			is_holding = false
+
+		"HOLD":
+			hold_position()
+			return
+
+		_:
+			push_warning("Instruksi target tidak dikenal: " + target_type)
+			return
+
+	# Memaksa NPC mencari jalur berdasarkan target baru
+	last_target_cell = Vector2i(-999, -999)
+	replan_timer = 0.0
+	current_path.clear()
+	update_path()
+
+	print("NPC menerima instruksi: ", target_type)
+
+
+# Mendapatkan posisi target aktif
+func get_current_target_position() -> Vector2:
+	if has_target_position:
+		return target_position
+
+	if is_instance_valid(current_target):
+		return current_target.global_position
+
+	return player.global_position
+
+
+# Mengatur target berupa objek
+func set_target_node(target: Node2D) -> void:
+	if not is_instance_valid(target):
+		return
+
+	current_target = target
+	has_target_position = false
+	is_holding = false
+
+	last_target_cell = Vector2i(-999, -999)
+	replan_timer = 0.0
+	current_path.clear()
+	update_path()
+
+
+# Mengatur target berdasarkan koordinat
+func set_target_position(position: Vector2) -> void:
+	current_target = null
+	target_position = position
+	has_target_position = true
+	is_holding = false
+
+	last_target_cell = Vector2i(-999, -999)
+	replan_timer = 0.0
+	current_path.clear()
+	update_path()
+
+
+# Menghentikan sementara pergerakan NPC
+func hold_position() -> void:
+	is_holding = true
+	current_path.clear()
+	path_index = 0
+	velocity = Vector2.ZERO
+	path_status = "HOLDING"
+
+
+# Melanjutkan pergerakan NPC
+func resume_movement() -> void:
+	is_holding = false
+	last_target_cell = Vector2i(-999, -999)
+	replan_timer = 0.0
+	update_path()
+
+
+# Menghitung jalur menuju target aktif
 func update_path():
+	if is_holding:
+		return
+
 	total_replans += 1
 	replan_timer = REPLAN_INTERVAL
 
@@ -157,9 +257,8 @@ func update_path():
 	)
 
 	var goal = grid.world_to_cell(
-		player.global_position
+		get_current_target_position()
 	)
-
 
 	print("")
 	print("========== NEW PATH SEARCH ==========")
@@ -167,60 +266,43 @@ func update_path():
 	print("Start     : ", start)
 	print("Goal      : ", goal)
 
-
-	# =====================================================
-	# CEK START
-	# =====================================================
-
+	# Memeriksa posisi awal
 	if not grid.is_inside_grid(start):
 		path_status = "START OUTSIDE GRID"
 		current_path.clear()
 		velocity = Vector2.ZERO
 		return
 
-
-	# =====================================================
-	# CEK GOAL
-	# =====================================================
+	# Memeriksa posisi target
 	if not grid.is_inside_grid(goal):
 		path_status = "GOAL OUTSIDE GRID"
 		current_path.clear()
 		velocity = Vector2.ZERO
 		return
 
-
-	# =====================================================
-	# CARI START YANG WALKABLE
-	# =====================================================
-
+	# Mencari posisi awal yang dapat dilewati
 	var search_start = start
 
 	if not grid.is_walkable(search_start):
 		search_start = find_nearest_walkable(start)
+
 		if search_start == Vector2i(-999, -999):
 			path_status = "NO WALKABLE START"
 			current_path.clear()
 			velocity = Vector2.ZERO
 			return
 
-
-	# =====================================================
-	# PLAYER HARUS WALKABLE
-	# =====================================================
-
+	# Target harus berada pada cell yang dapat dilewati
 	if not grid.is_walkable(goal):
-		path_status = "PLAYER ON OBSTACLE"
+		path_status = "TARGET ON OBSTACLE"
 		current_path.clear()
 		velocity = Vector2.ZERO
-		# JANGAN RESET STATISTIK KUMULATIF
+		# Statistik kumulatif tidak di-reset.
 		return
 
-
-	# =====================================================
-	# JALANKAN ALGORITMA
-	# =====================================================
-
+	# Menjalankan algoritma pathfinding
 	var result: Dictionary = {}
+
 	match pathfinding_mode:
 		PathfindingMode.UCS:
 			print("RUNNING UCS...")
@@ -228,7 +310,6 @@ func update_path():
 				search_start,
 				goal
 			)
-
 
 		PathfindingMode.ASTAR_MANHATTAN:
 			print("RUNNING A* MANHATTAN...")
@@ -250,9 +331,7 @@ func update_path():
 				heuristic
 			)
 
-	# =====================================================
-	# HASIL SEARCH
-	# =====================================================
+	# Memeriksa hasil pencarian
 	if result.is_empty():
 		path_status = "NO RESULT"
 		current_path.clear()
@@ -265,8 +344,8 @@ func update_path():
 	)
 
 	var new_cost = result.get(
-		"cost",
-		INF
+		"path_cost",
+		result.get("cost", INF)
 	)
 
 	var new_expanded_nodes = result.get(
@@ -279,58 +358,40 @@ func update_path():
 		new_expanded_nodes.size()
 	)
 
-	# =====================================================
-	# PATH GAGAL
-	# =====================================================
-
+	# Menangani pencarian jalur yang gagal
 	if new_path.is_empty():
 		print("NO PATH FOUND")
 		path_status = "NO PATH"
 		current_path.clear()
 		velocity = Vector2.ZERO
-		# Statistik cumulative TIDAK DIUBAH.
+		# Statistik kumulatif tidak diubah.
 		return
 
-
-	# =====================================================
-	# SEARCH BERHASIL
-	# =====================================================
+	# Menyimpan jalur hasil pencarian
 	current_path.clear()
+
 	for cell in new_path:
 		current_path.append(cell)
-		
+
 	expanded_nodes.clear()
+
 	for cell in new_expanded_nodes:
 		expanded_nodes.append(cell)
 
-	# =====================================================
-	# SIMPAN STATISTIK SEARCH TERAKHIR
-	# =====================================================
-
+	# Menyimpan statistik pencarian terakhir
 	last_search_cost = float(new_cost)
 	last_search_expanded = int(new_expanded_count)
 	last_search_path_nodes = current_path.size()
 	last_start_cell = search_start
 	last_goal_cell = goal
 
-	# =====================================================
-	# TAMBAHKAN EXPANDED NODE KE TOTAL
-	#
-	# INI YANG TIDAK BOLEH DI-RESET.
-	# =====================================================
-
+	# Menambahkan expanded node ke statistik kumulatif
 	total_expanded_nodes += new_expanded_count
 
-	# =====================================================
-	# STATUS
-	# =====================================================
-
+	# Memperbarui status NPC
 	path_status = "CHASING"
 
-	# =====================================================
-	# CARI NODE PATH TERDEKAT
-	# =====================================================
-
+	# Mencari node path terdekat
 	path_index = 0
 	var closest_distance = INF
 
@@ -347,7 +408,7 @@ func update_path():
 			closest_distance = distance
 			path_index = i
 
-	# Jangan kembali ke node yang sudah dilewati
+	# Tidak kembali ke node yang sudah dilewati
 	if path_index < current_path.size() - 1:
 		path_index += 1
 
@@ -360,93 +421,64 @@ func update_path():
 	print("================================")
 
 
-# FOLLOW PATH
+# Menggerakkan NPC mengikuti jalur
 func follow_path():
 	if current_path.is_empty():
-
 		velocity = Vector2.ZERO
-
 		return
-
 
 	if path_index >= current_path.size():
-
 		velocity = Vector2.ZERO
-
 		return
-
 
 	var target_cell = current_path[path_index]
 
-
-	var target_position = grid.cell_to_world(
-		target_cell
+	var target_position = grid.to_global(
+		grid.cell_to_world(target_cell)
 	)
 
-
-	# =====================================================
-	# SUDAH MENCAPAI NODE BERIKUTNYA
-	# =====================================================
-
+	# Memeriksa apakah NPC sudah mencapai node berikutnya
 	if global_position.distance_to(
 		target_position
 	) < 6.0:
 
-		# Node benar-benar sudah dilewati.
+		# Node benar-benar sudah dilewati
 		total_path_nodes += 1
 
-		# Setiap perpindahan cell = cost 1.
+		# Setiap perpindahan cell memiliki cost 1
 		total_path_cost += 1.0
-
 
 		path_index += 1
 
-
-		# Kalau sudah selesai path
+		# Menghentikan NPC ketika path selesai
 		if path_index >= current_path.size():
-
 			velocity = Vector2.ZERO
 
 		return
 
-
-	# =====================================================
-	# GERAK
-	# =====================================================
-
+	# Menggerakkan NPC menuju node berikutnya
 	var direction = global_position.direction_to(
 		target_position
 	)
 
-
 	velocity = direction * SPEED
-
 
 	var collision = move_and_collide(
 		velocity * get_physics_process_delta_time()
 	)
 
-
-	# =====================================================
-	# COLLISION
-	# =====================================================
-
+	# Menangani collision
 	if collision:
-
 		var collider = collision.get_collider()
-
 
 		print(
 			"NPC COLLISION: ",
 			collider.name
 		)
 
-
 		# Player tertangkap
 		if collider.name == "Player":
-
 			path_status = "CAUGHT PLAYER"
-
 			velocity = Vector2.ZERO
 
 			print("")
@@ -462,90 +494,63 @@ func follow_path():
 
 			return
 
-
-		# Obstacle
+		# Menangani tabrakan dengan obstacle
 		if collider.name == "Obstacle":
-
 			print(
 				"NPC MENABRAK OBSTACLE → REPLAN"
 			)
 
-
 			path_status = "REPLANNING"
-
 			current_path.clear()
-
 			path_index = 0
-
 			replan_timer = 0.0
 
 
-# CARI CELL WALKABLE TERDEKAT
-
+# Mencari cell walkable terdekat
 func find_nearest_walkable(
 	start: Vector2i
 ) -> Vector2i:
 
-
 	if grid.is_walkable(start):
-
 		return start
 
-
 	for radius in range(1, 5):
-
 		for y in range(
 			-radius,
 			radius + 1
 		):
-
 			for x in range(
 				-radius,
 				radius + 1
 			):
-
 				var candidate = start + Vector2i(
 					x,
 					y
 				)
 
-
 				if not grid.is_inside_grid(
 					candidate
 				):
-
 					continue
-
 
 				if grid.is_walkable(
 					candidate
 				):
-
 					return candidate
-
 
 	return Vector2i(-999, -999)
 
 
-# NAMA ALGORITMA
-
+# Mendapatkan nama algoritma yang digunakan
 func get_mode_name() -> String:
-
 	match pathfinding_mode:
-
 		PathfindingMode.UCS:
-
 			return "UCS"
 
-
 		PathfindingMode.ASTAR_MANHATTAN:
-
 			return "A* Manhattan"
 
-
 		PathfindingMode.ASTAR_EUCLIDEAN:
-
 			return "A* Euclidean"
-
 
 	return "UNKNOWN"

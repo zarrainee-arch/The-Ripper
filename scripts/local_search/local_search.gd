@@ -7,7 +7,7 @@ class_name LocalSearch
 # ============================================================
 
 const NPC_COUNT_MIN: int = 1
-const NPC_COUNT_MAX: int = 10
+const NPC_COUNT_MAX: int = 5
 const MAX_FITNESS: float = 100.0
 const TOLERANCE: float = 2.0
 const RAW_MAX: float = 312.0

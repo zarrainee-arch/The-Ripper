@@ -1,21 +1,22 @@
 extends CanvasLayer
 
-@onready var npc = get_parent().get_node("NPC")
 @onready var game = get_parent()
 @onready var battle_system = get_parent().get_node_or_null("BattleSystem")
+
+var npc: CharacterBody2D
 
 var panel: PanelContainer
 var label: Label
 
+
 func _ready():
 	panel = PanelContainer.new()
-	panel.position = Vector2(15,15)
-	panel.custom_minimum_size = Vector2(350,0)
+	panel.position = Vector2(15, 15)
+	panel.custom_minimum_size = Vector2(350, 0)
 	add_child(panel)
 
-	# Panel hitam transparan biar teks tetap kebaca.
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.0,0.0,0.0,0.72)
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.72)
 	style.corner_radius_top_left = 8
 	style.corner_radius_top_right = 8
 	style.corner_radius_bottom_left = 8
@@ -24,23 +25,34 @@ func _ready():
 	style.content_margin_right = 16
 	style.content_margin_top = 12
 	style.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel",style)
+	panel.add_theme_stylebox_override("panel", style)
 
 	label = Label.new()
-	label.add_theme_font_size_override("font_size",17)
-	label.add_theme_color_override("font_color",Color.WHITE)
+	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_color_override("font_color", Color.WHITE)
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	panel.add_child(label)
 
+
 func _process(_delta):
-	if npc == null:
+	if game == null:
 		return
 
-	if game != null and game.battle_started:
+	if game.battle_started:
 		panel.visible = false
-	else:
-		panel.visible = true
-		show_pathfinding_debug()
+		return
+
+	panel.visible = true
+
+	# Mengambil NPC aktif dari game.gd.
+	npc = game.npc as CharacterBody2D
+
+	if not is_instance_valid(npc):
+		label.text = "PATHFINDING DEBUG\nMenunggu NPC aktif..."
+		return
+
+	show_pathfinding_debug()
+
 
 func show_pathfinding_debug():
 	var mode = npc.get_mode_name()
@@ -67,6 +79,7 @@ func show_pathfinding_debug():
 		+ "Last Goal        " + str(last_goal)
 	)
 
+
 func show_battle_debug():
 	if battle_system == null:
 		label.text = "BATTLE AI DEBUG\nBattleSystem tidak ditemukan."
@@ -75,13 +88,13 @@ func show_battle_debug():
 	var minimax = battle_system.last_minimax_result
 	var alpha_beta = battle_system.last_alpha_beta_result
 
-	var text = (
+	var debug_text = (
 		"BATTLE AI DEBUG\n"
 		+ "──────────────────────────\n"
 	)
 
 	if minimax != null:
-		text += (
+		debug_text += (
 			"MINIMAX\n"
 			+ "Best Action      " + str(minimax.best_action) + "\n"
 			+ "Score            " + str(minimax.best_score) + "\n"
@@ -91,10 +104,10 @@ func show_battle_debug():
 			+ "\n"
 		)
 	else:
-		text += "MINIMAX\nWaiting for AI...\n\n"
+		debug_text += "MINIMAX\nWaiting for AI...\n\n"
 
 	if alpha_beta != null:
-		text += (
+		debug_text += (
 			"ALPHA-BETA\n"
 			+ "Best Action      " + str(alpha_beta.best_action) + "\n"
 			+ "Score            " + str(alpha_beta.best_score) + "\n"
@@ -103,6 +116,6 @@ func show_battle_debug():
 			+ "Time             " + str(alpha_beta.execution_time_ms) + " ms"
 		)
 	else:
-		text += "ALPHA-BETA\nWaiting for AI..."
+		debug_text += "ALPHA-BETA\nWaiting for AI..."
 
-	label.text = text
+	label.text = debug_text

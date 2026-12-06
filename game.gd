@@ -1,4 +1,8 @@
+
 extends Node2D
+
+const AGENT_CONTROLLER = preload("res://scripts/multi_agent/agent_controller.gd")
+const COORDINATOR_AGENT = preload("res://scripts/multi_agent/coordinator_agent.gd")
 
 const SAFE_HOUSE_CELL = Vector2i(30, 16)
 const SAFE_HOUSE_DISTANCE = 20.0
@@ -31,6 +35,13 @@ var csp_solver: CSPRoleAssignment
 var csp_result: Dictionary = {}
 var npc_roles: Dictionary = {}
 
+# Agent Controller
+var agent_controller: AgentController
+var agent_assignment: Dictionary = {}
+
+# Coordinator Agent
+var coordinator_agent
+
 
 func _ready() -> void:
 	player = get_node("Player") as CharacterBody2D
@@ -55,6 +66,7 @@ func _ready() -> void:
 
 	npcs.clear()
 	csp_solver = CSPRoleAssignment.new()
+	agent_controller = AGENT_CONTROLLER.new()
 
 	var tester := CSPRoleAssignment.new()
 	tester.run_csp_tests()
@@ -72,22 +84,20 @@ func _ready() -> void:
 	print("NPC count: ", npcs.size())
 
 
+# Mengambil komposisi NPC dari konfigurasi yang tersedia
 func get_configuration_composition() -> Array:
 	var root = get_tree().root
 
-	# Prioritas 1: konfigurasi hasil optimasi
 	if root.has_meta("optimization_result"):
 		var result = root.get_meta("optimization_result")
 		if result != null and result.best_configuration != null:
 			return result.best_configuration.composition.duplicate()
 
-	# Prioritas 2: konfigurasi awal
 	if root.has_meta("initial_configuration"):
 		var config = root.get_meta("initial_configuration")
 		if config != null:
 			return config.composition.duplicate()
 
-	# Prioritas 3: konfigurasi battle
 	if root.has_meta("battle_configuration"):
 		var config = root.get_meta("battle_configuration")
 		if config != null:
@@ -96,6 +106,7 @@ func get_configuration_composition() -> Array:
 	return []
 
 
+# Menentukan role NPC menggunakan CSP
 func solve_csp_roles(composition: Array) -> void:
 	npc_roles.clear()
 	csp_result.clear()
@@ -106,7 +117,7 @@ func solve_csp_roles(composition: Array) -> void:
 	var configuration = LocalSearch.NPCConfiguration.new(
 		composition,
 		"Knife",
-        "Street Clothes"
+		"Street Clothes"
 	)
 
 	csp_result = csp_solver.solve(configuration)
@@ -124,19 +135,17 @@ func solve_csp_roles(composition: Array) -> void:
 	print("Assignments: ", npc_roles)
 
 
-func spawn_configured_npcs(
-	template_positions: Array[Vector2]
-) -> void:
+# Membuat NPC berdasarkan komposisi konfigurasi
+func spawn_configured_npcs(template_positions: Array[Vector2]) -> void:
 	var composition: Array = get_configuration_composition()
 
 	if composition.size() < 3:
 		push_warning(
 			"Konfigurasi NPC tidak ditemukan. " +
-            "Pastikan game dibuka melalui alur hasil optimasi."
+			"Pastikan game dibuka melalui alur hasil optimasi."
 		)
 		return
 
-	# Jalankan CSP sebelum NPC dibuat.
 	solve_csp_roles(composition)
 
 	used_spawn_cells.clear()
@@ -150,7 +159,6 @@ func spawn_configured_npcs(
 		var amount := int(composition[type_index])
 
 		for i in range(amount):
-			# Urutan ID mengikuti urutan NPC pada CSP.
 			var csp_id := "NPC-%02d" % csp_role_index
 			csp_role_index += 1
 
@@ -197,20 +205,21 @@ func spawn_configured_npcs(
 			spawned_role_ids.append(csp_id)
 			used_spawn_cells.append(spawn_cell)
 
-	# Hubungkan role hasil CSP ke setiap NPC yang berhasil di-spawn.
+	# Menghubungkan role hasil CSP ke setiap NPC
 	for i in range(npcs.size()):
 		var enemy: CharacterBody2D = npcs[i]
 		var role_id: String = spawned_role_ids[i]
-		var role: String = str(
-		npc_roles.get(role_id, "UNASSIGNED")
-	)
+		var role: String = str(npc_roles.get(role_id, "UNASSIGNED"))
 
 		enemy.set_meta("planning_id", role_id)
 		enemy.set_meta("planning_role", role)
 
 		add_role_label(enemy, role)
 
-	# Sembunyikan template yang tidak digunakan.
+	# Membagikan role agent setelah seluruh NPC berhasil di-spawn
+	assign_agent_roles()
+
+	# Menyembunyikan template yang tidak digunakan
 	for template in npc_templates:
 		if not npcs.has(template):
 			template.visible = false
@@ -226,6 +235,7 @@ func spawn_configured_npcs(
 	print("NPC roles: ", npc_roles)
 
 
+# Menampilkan label role pada NPC
 func add_role_label(enemy: CharacterBody2D, role: String) -> void:
 	if enemy == null:
 		return
@@ -237,35 +247,22 @@ func add_role_label(enemy: CharacterBody2D, role: String) -> void:
 		return
 
 	role_label.text = role
-	
-	role_label.add_theme_color_override(
-	"font_outline_color", Color.BLACK
-	)
-	
-	role_label.add_theme_constant_override(
-	"outline_size", 3
-	)
-	
-	# Warna berdasarkan role
-	if role == "LEADER":
-		role_label.add_theme_color_override(
-			"font_color", Color("#ffcc66")
-	)
-	else:
-		role_label.add_theme_color_override(
-		"font_color", Color.WHITE
-	)
+	role_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	role_label.add_theme_constant_override("outline_size", 3)
 
-	
+	if role == "LEADER":
+		role_label.add_theme_color_override("font_color", Color("#ffcc66"))
+	else:
+		role_label.add_theme_color_override("font_color", Color.WHITE)
+
 	role_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	role_label.z_index = 10
 	role_label.visible = true
 
 
+# Mencari sel spawn yang dapat digunakan NPC
 func find_spawn_cell(origin: Vector2i) -> Vector2i:
-	var player_cell: Vector2i = grid.world_to_cell(
-		player.global_position
-	)
+	var player_cell: Vector2i = grid.world_to_cell(player.global_position)
 
 	for radius in range(SPAWN_SEARCH_RADIUS + 1):
 		for y in range(-radius, radius + 1):
@@ -273,9 +270,7 @@ func find_spawn_cell(origin: Vector2i) -> Vector2i:
 				if maxi(absi(x), absi(y)) != radius:
 					continue
 
-				var candidate: Vector2i = (
-					origin + Vector2i(x, y)
-				)
+				var candidate: Vector2i = origin + Vector2i(x, y)
 
 				if not grid.is_inside_grid(candidate):
 					continue
@@ -289,20 +284,13 @@ func find_spawn_cell(origin: Vector2i) -> Vector2i:
 				if not grid.is_walkable(candidate):
 					continue
 
-				var candidate_position: Vector2 = (
-					grid.cell_to_world(candidate)
-				)
-
+				var candidate_position: Vector2 = grid.cell_to_world(candidate)
 				var too_close := false
 
 				for existing_cell in used_spawn_cells:
-					var existing_position: Vector2 = (
-						grid.cell_to_world(existing_cell)
-					)
+					var existing_position: Vector2 = grid.cell_to_world(existing_cell)
 
-					if candidate_position.distance_to(
-						existing_position
-					) < MIN_SPAWN_DISTANCE:
+					if candidate_position.distance_to(existing_position) < MIN_SPAWN_DISTANCE:
 						too_close = true
 						break
 
@@ -314,7 +302,7 @@ func find_spawn_cell(origin: Vector2i) -> Vector2i:
 	return Vector2i(-999, -999)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if game_over or battle_started:
 		return
 
@@ -330,30 +318,30 @@ func _process(_delta: float) -> void:
 
 	check_win()
 
+	if is_instance_valid(coordinator_agent):
+		coordinator_agent.update(delta)
 
+
+# Memeriksa apakah player berhasil mencapai safe house
 func check_win() -> void:
-	var safe_house_position: Vector2 = (
-		grid.cell_to_world(SAFE_HOUSE_CELL)
-	)
+	var safe_house_position: Vector2 = grid.cell_to_world(SAFE_HOUSE_CELL)
 
-	if player.global_position.distance_to(
-		safe_house_position
-	) <= SAFE_HOUSE_DISTANCE:
+	if player.global_position.distance_to(safe_house_position) <= SAFE_HOUSE_DISTANCE:
 		end_game("YOU ESCAPED!")
 
 
+# Memeriksa apakah player tertangkap NPC
 func check_lose() -> void:
 	for enemy in npcs:
 		if not is_instance_valid(enemy):
 			continue
 
-		if player.global_position.distance_to(
-			enemy.global_position
-		) <= CATCH_DISTANCE:
+		if player.global_position.distance_to(enemy.global_position) <= CATCH_DISTANCE:
 			end_game("YOU GOT CAUGHT!")
 			return
 
 
+# Mengakhiri permainan
 func end_game(message: String) -> void:
 	game_over = true
 
@@ -368,15 +356,13 @@ func end_game(message: String) -> void:
 			enemy.set_physics_process(false)
 
 
+# Memeriksa jarak NPC terhadap player untuk memulai battle
 func check_battle_trigger() -> void:
 	for enemy in npcs:
 		if not is_instance_valid(enemy):
 			continue
 
-		if player.global_position.distance_to(
-			enemy.global_position
-		) <= BATTLE_TRIGGER_DISTANCE:
-
+		if player.global_position.distance_to(enemy.global_position) <= BATTLE_TRIGGER_DISTANCE:
 			battle_started = true
 
 			player_original_position = player.global_position
@@ -398,27 +384,20 @@ func check_battle_trigger() -> void:
 			return
 
 
+# Mengatur posisi player dan NPC ketika battle dimulai
 func set_battle_positions() -> void:
 	if npcs.is_empty():
 		return
 
-	var direction: Vector2 = (
-		npc.global_position - player.global_position
-	)
+	var direction: Vector2 = npc.global_position - player.global_position
 
 	if direction.length_squared() < 0.001:
 		direction = Vector2.RIGHT
 	else:
 		direction = direction.normalized()
 
-	var perpendicular := Vector2(
-		-direction.y,
-		direction.x
-	)
-
-	var center: Vector2 = (
-		player.global_position + npc.global_position
-	) / 2.0
+	var perpendicular := Vector2(-direction.y, direction.x)
+	var center: Vector2 = (player.global_position + npc.global_position) / 2.0
 
 	player.global_position = center - direction * 55.0
 
@@ -430,14 +409,8 @@ func set_battle_positions() -> void:
 
 		var row := enemy_index / 3
 		var column := enemy_index % 3
-
-		var side_offset: float = (
-			(float(column) - 1.0) * BATTLE_ENEMY_SPACING
-		)
-
-		var forward_offset: float = (
-			float(row) * BATTLE_ENEMY_SPACING
-		)
+		var side_offset: float = (float(column) - 1.0) * BATTLE_ENEMY_SPACING
+		var forward_offset: float = float(row) * BATTLE_ENEMY_SPACING
 
 		enemy.global_position = (
 			center
@@ -446,3 +419,114 @@ func set_battle_positions() -> void:
 		)
 
 		enemy_index += 1
+
+
+# Membagikan role agent kepada NPC yang sudah di-spawn
+func assign_agent_roles() -> void:
+	if agent_controller == null:
+		push_warning("Agent Controller belum diinisialisasi.")
+		return
+
+	agent_assignment = agent_controller.assign_roles(npcs)
+
+	if not agent_assignment.get("success", false):
+		push_warning(
+			"Agent assignment gagal: " +
+			str(agent_assignment.get("message", "Unknown error"))
+		)
+		return
+
+	print("=== AGENT ROLE ASSIGNMENT ===")
+	print("Coordinator: ", agent_assignment["coordinator"].name)
+
+	for enemy in agent_assignment["attackers"]:
+		print("Attacker: ", enemy.name)
+
+	for enemy in agent_assignment["trackers"]:
+		print("Tracker: ", enemy.name)
+
+	coordinator_agent = COORDINATOR_AGENT.new()
+
+	var setup_success = coordinator_agent.setup(agent_assignment)
+
+	if not setup_success:
+		push_warning("Coordinator Agent gagal diinisialisasi.")
+		coordinator_agent = null
+		return
+
+	# Menghubungkan signal untuk memantau komunikasi agent
+	coordinator_agent.strategy_requested.connect(_on_strategy_requested)
+	coordinator_agent.tracker_instruction_distributed.connect(_on_tracker_instruction_distributed)
+	coordinator_agent.decision_distributed.connect(_on_agent_decision_distributed)
+
+	# Menjalankan pengujian komunikasi Coordinator dan Attacker
+	_test_coordinator_attacker()
+	
+# Menguji distribusi keputusan Coordinator
+func _test_coordinator_attacker() -> void:
+	if coordinator_agent == null:
+		push_warning("Coordinator belum diinisialisasi.")
+		return
+
+	print("")
+	print("================================")
+	print(" TEST COORDINATOR - ATTACKER")
+	print("================================")
+
+	var test_decision: Dictionary = {
+		"attacker_instruction": {
+			"action": "HOLD"
+		}
+	}
+
+	coordinator_agent.receive_decision(test_decision)
+
+
+# Menampilkan keputusan yang berhasil didistribusikan
+func _on_decision_distributed(decision: Dictionary) -> void:
+	print("Coordinator berhasil mendistribusikan keputusan.")
+	print("Decision: ", decision)
+
+
+# Menampilkan laporan yang diterima Coordinator
+func _on_agent_report_received(agent_id: String,report: Dictionary
+) -> void:
+	print("Laporan diterima dari: ", agent_id)
+	print("Report: ", report)
+
+
+# Menerima permintaan strategi dari Coordinator Agent
+func _on_strategy_requested(game_state: Dictionary) -> void:
+	print("=== STRATEGY REQUESTED ===")
+	print("Game State: ", game_state)
+	print("Menunggu integrasi Groq LLM.")
+
+
+# Menerima instruksi yang dibagikan kepada Tracker Agent
+func _on_tracker_instruction_distributed(instruction: Dictionary) -> void:
+	print("=== TRACKER INSTRUCTION ===")
+	print("Instruction: ", instruction)
+
+
+# Menerima keputusan yang dibagikan Coordinator Agent
+func _on_agent_decision_distributed(decision: Dictionary) -> void:
+	print("=== AGENT DECISION ===")
+	print(decision)
+
+
+# Meminta Coordinator Agent menentukan strategi
+func request_agent_strategy() -> void:
+	if not is_instance_valid(coordinator_agent):
+		push_warning("Coordinator Agent belum tersedia.")
+		return
+
+	coordinator_agent.request_strategy(player)
+
+
+# Mengirim keputusan dari LLM kepada Coordinator Agent
+func receive_agent_decision(decision: Dictionary) -> void:
+	if not is_instance_valid(coordinator_agent):
+		push_warning("Coordinator Agent belum tersedia.")
+		return
+
+	coordinator_agent.receive_decision(decision)
