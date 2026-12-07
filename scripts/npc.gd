@@ -18,6 +18,15 @@ var ucs
 var astar
 var heuristic
 
+# Target yang sedang dikejar NPC
+var current_target: Node2D
+var target_position: Vector2 = Vector2.ZERO
+var has_target_position: bool = false
+
+# Instruksi dari Agent
+var agent_instruction: Dictionary = {}
+var is_holding: bool = false
+
 var current_path: Array[Vector2i] = []
 var expanded_nodes: Array[Vector2i] = []
 var path_index: int = 0
@@ -68,24 +77,29 @@ func _ready():
 	update_path()
 
 func _physics_process(delta):
-	if grid == null or player == null:
+	if grid == null:
+		velocity = Vector2.ZERO
+		return
+
+	if is_holding:
 		velocity = Vector2.ZERO
 		return
 
 	replan_timer -= delta
-	var player_cell = grid.world_to_cell(
-		player.global_position
+
+	var target_cell = grid.world_to_cell(
+		get_current_target_position()
 	)
 
-	if player_cell != last_player_cell:
-		last_player_cell = player_cell
-		replan_timer = REPLAN_INTERVAL
-		update_path()
-	elif (replan_timer <= 0.0 and current_path.is_empty()):
+	if target_cell != last_player_cell:
+		last_player_cell = target_cell
 		replan_timer = REPLAN_INTERVAL
 		update_path()
 
-	# Ikuti path
+	elif replan_timer <= 0.0 and current_path.is_empty():
+		replan_timer = REPLAN_INTERVAL
+		update_path()
+
 	follow_path()
 
 func update_path():
@@ -93,7 +107,7 @@ func update_path():
 	replan_timer = REPLAN_INTERVAL
 
 	var start = grid.world_to_cell(global_position)
-	var goal = grid.world_to_cell(player.global_position)
+	var goal = grid.world_to_cell(get_current_target_position())
 
 	print("")
 	print("========== NEW PATH SEARCH ==========")
@@ -123,16 +137,17 @@ func update_path():
 			return
 
 	if not grid.is_walkable(goal):
-		path_status = "PLAYER ON OBSTACLE"
+		path_status = "TARGET ON OBSTACLE"
 		current_path.clear()
 		velocity = Vector2.ZERO
 		return
 
 	var result: Dictionary = {}
+
 	match pathfinding_mode:
 		PathfindingMode.UCS:
 			print("RUNNING UCS...")
-			result = ucs.find_path(search_start,goal)
+			result = ucs.find_path(search_start, goal)
 
 		PathfindingMode.ASTAR_MANHATTAN:
 			print("RUNNING A* MANHATTAN...")
@@ -161,12 +176,12 @@ func update_path():
 		current_path.clear()
 		velocity = Vector2.ZERO
 		return
-	current_path.clear()
 
+	current_path.clear()
 	for cell in new_path:
 		current_path.append(cell)
-	expanded_nodes.clear()
 
+	expanded_nodes.clear()
 	for cell in new_expanded_nodes:
 		expanded_nodes.append(cell)
 
@@ -175,6 +190,7 @@ func update_path():
 	last_search_path_nodes = current_path.size()
 	last_start_cell = search_start
 	last_goal_cell = goal
+
 	total_expanded_nodes += new_expanded_count
 	path_status = "CHASING"
 	path_index = 0
@@ -188,8 +204,6 @@ func update_path():
 			closest_distance = distance
 			path_index = i
 
-
-	# Jangan kembali ke node yang sudah dilewati
 	if path_index < current_path.size() - 1:
 		path_index += 1
 
@@ -200,6 +214,7 @@ func update_path():
 	print("TOTAL Expanded   : ", total_expanded_nodes)
 	print("Current Path     : ", current_path)
 	print("================================")
+
 
 func follow_path():
 	if current_path.is_empty():
@@ -286,3 +301,84 @@ func get_mode_name() -> String:
 			return "A* Euclidean"
 			
 	return "UNKNOWN"
+
+func receive_instruction(instruction: Dictionary) -> void:
+	agent_instruction = instruction
+
+	var target_type = str(instruction.get("target_type", "")).to_upper()
+
+	match target_type:
+		"PLAYER":
+			current_target = player
+			has_target_position = false
+			is_holding = false
+			update_path()
+			print("NPC menerima instruksi: KEJAR PLAYER")
+
+		"POSITION":
+			var position_data = instruction.get("position", null)
+
+			if position_data is Vector2:
+				target_position = position_data
+			elif position_data is Dictionary:
+				target_position = Vector2(
+					float(position_data.get("x", 0.0)),
+					float(position_data.get("y", 0.0))
+				)
+			else:
+				push_warning("Instruksi POSITION tidak memiliki posisi yang valid.")
+				return
+
+			current_target = null
+			has_target_position = true
+			is_holding = false
+			update_path()
+			print("NPC menerima instruksi: MENUJU POSISI ", target_position)
+
+		"HOLD":
+			is_holding = true
+			velocity = Vector2.ZERO
+			current_path.clear()
+			print("NPC menerima instruksi: HOLD")
+
+		_:
+			push_warning("Jenis instruksi NPC tidak dikenal: " + target_type)
+
+func get_current_target_position() -> Vector2:
+	if has_target_position:
+		return target_position
+
+	if is_instance_valid(current_target):
+		return current_target.global_position
+
+	if is_instance_valid(player):
+		return player.global_position
+
+	return global_position
+
+func set_target_node(target: Node2D) -> void:
+	current_target = target
+	has_target_position = false
+	is_holding = false
+	update_path()
+
+
+func set_target_position(position: Vector2) -> void:
+	current_target = null
+	target_position = position
+	has_target_position = true
+	is_holding = false
+	update_path()
+
+
+func hold_position() -> void:
+	is_holding = true
+	velocity = Vector2.ZERO
+	current_path.clear()
+	path_status = "HOLDING"
+
+
+func resume_movement() -> void:
+	is_holding = false
+	velocity = Vector2.ZERO
+	update_path()
