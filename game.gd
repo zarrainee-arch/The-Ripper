@@ -117,20 +117,35 @@ func _ready() -> void:
 	groq_llm.decision_received.connect(_on_llm_decision_received)
 	# Menghubungkan error Groq.
 	groq_llm.request_failed.connect(_on_llm_request_failed)
+	
+	# Memulai satu permintaan strategi setelah seluruh inisialisasi selesai.
+	# call_deferred memastikan proses _ready() selesai terlebih dahulu.
+	call_deferred("request_agent_strategy")
 
 
 
-# Menerima keputusan dari Groq.
+# Menerima keputusan yang berhasil dikirim oleh Groq.
 func _on_llm_decision_received(decision: Dictionary) -> void:
+	# Menampilkan keputusan dari Groq.
 	print("=== GROQ DECISION RECEIVED ===")
 	print(decision)
+
+	# Memastikan Coordinator masih tersedia.
 	if not is_instance_valid(coordinator_agent):
+		push_warning("Coordinator Agent tidak tersedia.")
 		return
+
+	# Meneruskan keputusan Groq ke Coordinator.
 	coordinator_agent.receive_decision(decision)
 	
 # Menangani kegagalan request Groq.
 func _on_llm_request_failed(error_message: String) -> void:
+	# Menampilkan pesan error dari Groq.
 	print("GROQ ERROR: ", error_message)
+
+	# Menghentikan status menunggu Coordinator jika request gagal.
+	if is_instance_valid(coordinator_agent):
+		coordinator_agent.receive_decision({})
 
 # Mengambil komposisi NPC dari konfigurasi yang tersedia.
 func get_configuration_composition() -> Array:
@@ -291,15 +306,24 @@ func spawn_configured_npcs(template_positions: Array[Vector2]) -> void:
 		var role_id: String = spawned_role_ids[i]
 		var role: String = str(npc_roles.get(role_id, "UNASSIGNED"))
 
-		# Menyimpan ID dan role pada metadata NPC.
+		# Menyimpan ID dan role CSP pada metadata NPC.
 		enemy.set_meta("planning_id", role_id)
 		enemy.set_meta("planning_role", role)
 
-		# Menampilkan label role di atas NPC.
-		add_role_label(enemy, role)
-
-	# Membagikan role Agent setelah seluruh NPC berhasil di-spawn.
+	# Membagikan role Multi-Agent setelah seluruh NPC berhasil di-spawn.
 	assign_agent_roles()
+
+	# Menampilkan label berdasarkan role Multi-Agent.
+	for enemy in npcs:
+		if not is_instance_valid(enemy):
+			continue
+
+		var agent_role: String = str(
+			enemy.get_meta("agent_role", "UNASSIGNED")
+		)
+
+		add_role_label(enemy, agent_role)
+
 
 	# Menyembunyikan template yang tidak digunakan.
 	for template in npc_templates:
@@ -319,7 +343,8 @@ func spawn_configured_npcs(template_positions: Array[Vector2]) -> void:
 	print("NPC roles: ", npc_roles)
 
 
-# Menampilkan label role pada NPC.
+
+# Menampilkan label Multi-Agent pada NPC.
 func add_role_label(enemy: CharacterBody2D, role: String) -> void:
 	# Memastikan NPC tersedia.
 	if enemy == null:
@@ -333,25 +358,36 @@ func add_role_label(enemy: CharacterBody2D, role: String) -> void:
 		push_warning("RoleLabel tidak ditemukan pada " + enemy.name)
 		return
 
-	# Mengatur teks label sesuai role NPC.
+	# Mengatur teks label sesuai role Multi-Agent.
 	role_label.text = role
 
 	# Menambahkan garis tepi pada teks.
 	role_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	role_label.add_theme_constant_override("outline_size", 3)
 
-	# Memberikan warna khusus untuk Leader.
-	if role == "LEADER":
-		role_label.add_theme_color_override("font_color", Color("#ffcc66"))
-	else:
-		# Menggunakan warna putih untuk role lainnya.
-		role_label.add_theme_color_override("font_color", Color.WHITE)
+	# Mengatur warna berdasarkan role Agent.
+	match role:
+		"COORDINATOR":
+			role_label.add_theme_color_override(
+				"font_color", Color("#ffcc66")
+			)
+		"ATTACKER":
+			role_label.add_theme_color_override(
+				"font_color", Color("#ff8585")
+			)
+		"TRACKER":
+			role_label.add_theme_color_override(
+				"font_color", Color("#85c9ff")
+			)
+		_:
+			role_label.add_theme_color_override(
+				"font_color", Color.WHITE
+			)
 
 	# Mengatur tampilan label agar tidak menghalangi interaksi.
 	role_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	role_label.z_index = 10
 	role_label.visible = true
-
 
 # Mencari sel spawn yang dapat digunakan NPC.
 func find_spawn_cell(origin: Vector2i) -> Vector2i:
@@ -651,7 +687,7 @@ func assign_agent_roles() -> void:
 	coordinator_agent.agent_report_received.connect(_on_agent_report_received)
 
 	# Menjalankan pengujian komunikasi Coordinator dan Attacker.
-	_test_coordinator_attacker()
+	#_test_coordinator_attacker()
 
 
 # Menguji distribusi keputusan Coordinator.
@@ -688,12 +724,21 @@ func _on_agent_report_received(agent_id: String, report: Dictionary) -> void:
 
 # Menerima permintaan strategi dari Coordinator Agent.
 func _on_strategy_requested(game_state: Dictionary) -> void:
+	# Menampilkan kondisi permainan yang akan dikirim ke Groq.
 	print("=== STRATEGY REQUESTED ===")
 	print("Game State: ", game_state)
 
-	# Mengirim game state ke Groq LLM.
-	if groq_llm != null:
-		groq_llm.request_strategy(game_state)
+	# Memastikan GroqLLM tersedia.
+	if not is_instance_valid(groq_llm):
+		push_warning("Groq LLM belum tersedia.")
+
+		# Mengembalikan status Coordinator jika Groq tidak tersedia.
+		if is_instance_valid(coordinator_agent):
+			coordinator_agent.receive_decision({})
+		return
+
+	# Mengirim kondisi permainan ke Groq LLM.
+	groq_llm.request_strategy(game_state)
 
 
 # Menerima instruksi yang dibagikan kepada Tracker Agent.
@@ -732,20 +777,17 @@ func receive_agent_decision(decision: Dictionary) -> void:
 	coordinator_agent.receive_decision(decision)
 
 
-# Menangani input keyboard yang tidak digunakan oleh UI.
 func _unhandled_key_input(event: InputEvent) -> void:
-	# Memeriksa apakah input berasal dari keyboard.
 	if event is InputEventKey:
-		# Memeriksa tombol Space yang baru ditekan.
 		if event.pressed and not event.echo and event.keycode == KEY_SPACE:
-			# Memastikan battle sedang berlangsung.
+			print("SPACE DETECTED")
+			print("Battle Started: ", battle_started)
+			print("Game Over: ", game_over)
+			print("Battle Running: ", battle_system.battle_running)
+			
 			if battle_started and not game_over:
-				# Menampilkan panel konfirmasi melalui BattleUI.
 				battle_ui.show_confirm_panel()
-
-				# Menandai input sudah ditangani.
 				get_viewport().set_input_as_handled()
-
 
 # Menangani permintaan kembali ke Main Menu.
 func _on_return_to_menu_requested() -> void:

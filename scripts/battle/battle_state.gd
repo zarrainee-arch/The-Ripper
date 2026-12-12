@@ -6,7 +6,7 @@ enum Action {ATTACK, DEFEND, POTION} # Daftar aksi yang tersedia dalam battle.
 
 const PLAYER_MAX_HP := 100 # HP maksimal Player.
 const NPC_MAX_HP := 100 # HP maksimal NPC.
-const PLAYER_DAMAGE := 5 # Damage serangan Player.
+const PLAYER_DAMAGE := 20 # Damage serangan Player.
 const NPC_DAMAGE := 5 # Damage serangan NPC.
 const DEFEND_REDUCTION := 0.5 # Pengurangan damage ketika defend.
 const HEAL_AMOUNT := 10 # Jumlah HP yang dipulihkan potion.
@@ -21,6 +21,8 @@ var npc_turn_order: Array[int] = [] # Menyimpan urutan giliran NPC.
 var npc_turn_position: int = 0 # Menyimpan posisi NPC dalam urutan giliran.
 var current_turn: String = "PLAYER" # Menentukan giliran Player atau NPC.
 var target_index: int = 0 # Menyimpan index NPC yang menjadi target Player.
+
+var npc_roles: Array[String] = []
 
 # INISIALISASI BATTLE
 func _init(player_hp_value: int = PLAYER_MAX_HP, npc_hp_value: int = NPC_MAX_HP, turn_value: String = "PLAYER", player_potions_value: int = 3, npc_potions_value: int = 3) -> void:
@@ -97,20 +99,35 @@ func _get_next_living_position(start_position: int) -> int:
 
 # MENGAMBIL AKSI YANG TERSEDIA
 func get_available_actions() -> Array:
-	if is_terminal(): # Memeriksa apakah battle sudah berakhir.
-		return [] # Tidak menyediakan aksi jika battle selesai.
-	var actions: Array = [Action.ATTACK, Action.DEFEND] # Menyediakan aksi serang dan defend.
-	if current_turn == "PLAYER": # Memeriksa apakah giliran Player.
-		if player_potions > 0 and player_hp < PLAYER_MAX_HP: # Memeriksa ketersediaan potion Player.
-			actions.append(Action.POTION) # Menambahkan aksi potion.
-	elif current_turn == "NPC": # Memeriksa apakah giliran NPC.
-		var position := _get_next_living_position(npc_turn_position) # Mencari NPC yang mendapat giliran.
-		if position == -1: # Memeriksa apakah masih ada NPC yang bisa bertindak.
-			return [] # Tidak menyediakan aksi jika tidak ada NPC.
-		var npc_index: int = npc_turn_order[position] # Mengambil index NPC yang bertindak.
-		if npc_potions[npc_index] > 0 and npc_hps[npc_index] < NPC_MAX_HP: # Memeriksa kondisi potion NPC.
-			actions.append(Action.POTION) # Menambahkan aksi potion untuk NPC.
-	return actions # Mengembalikan seluruh aksi yang tersedia.
+	if is_terminal():
+		return []
+
+	var actions: Array = []
+
+	if current_turn == "PLAYER":
+		actions = [Action.ATTACK, Action.DEFEND]
+
+		if player_potions > 0 and player_hp < PLAYER_MAX_HP:
+			actions.append(Action.POTION)
+
+	elif current_turn == "NPC":
+		var position := _get_next_living_position(npc_turn_position)
+
+		if position == -1:
+			return []
+
+		var npc_index: int = npc_turn_order[position]
+
+		# Serangan hanya tersedia jika diizinkan oleh role NPC.
+		if can_npc_attack(npc_index):
+			actions.append(Action.ATTACK)
+
+		actions.append(Action.DEFEND)
+
+		if npc_potions[npc_index] > 0 and npc_hps[npc_index] < NPC_MAX_HP:
+			actions.append(Action.POTION)
+
+	return actions
 
 # MEMBUAT SIMULASI AKSI TANPA MENGUBAH STATE ASLI
 func apply_action_simulation(action: int) -> BattleState:
@@ -118,11 +135,13 @@ func apply_action_simulation(action: int) -> BattleState:
 	next_state.npc_hps = npc_hps.duplicate() # Menyalin HP NPC.
 	next_state.npc_defendings = npc_defendings.duplicate() # Menyalin status defend NPC.
 	next_state.npc_potions = npc_potions.duplicate() # Menyalin jumlah potion NPC.
+	next_state.npc_roles = npc_roles.duplicate()
 	next_state.npc_turn_order = npc_turn_order.duplicate() # Menyalin urutan giliran NPC.
 	next_state.player_defending = player_defending # Menyalin status defend Player.
 	next_state.player_potions = player_potions # Menyalin potion Player.
 	next_state.npc_turn_position = npc_turn_position # Menyalin posisi giliran NPC.
 	next_state.target_index = target_index # Menyalin target Player.
+	
 	if next_state.is_terminal(): # Memeriksa apakah state sudah berakhir.
 		return next_state # Mengembalikan state tanpa perubahan.
 	if current_turn == "NPC": # Memeriksa apakah aksi dilakukan NPC.
@@ -169,3 +188,39 @@ func apply_action_simulation(action: int) -> BattleState:
 		next_state.current_turn = "NPC" # Mengembalikan giliran kepada NPC.
 		next_state.npc_turn_position = 0 # Memulai kembali urutan NPC dari awal.
 	return next_state # Mengembalikan hasil simulasi.
+
+
+# Memeriksa apakah NPC boleh melakukan serangan berdasarkan role.
+func can_npc_attack(npc_index: int) -> bool:
+	if npc_index < 0 or npc_index >= npc_roles.size():
+		return false
+
+	var role := npc_roles[npc_index]
+	var living_attackers := 0
+	var critical_attacker := false
+
+	for i in range(npc_hps.size()):
+		if i >= npc_roles.size():
+			continue
+
+		if npc_roles[i] != "ATTACKER":
+			continue
+
+		if npc_hps[i] <= 0:
+			continue
+
+		living_attackers += 1
+
+		if npc_hps[i] <= NPC_MAX_HP * 0.3:
+			critical_attacker = true
+
+	if role == "ATTACKER":
+		return true
+
+	if role == "COORDINATOR":
+		return critical_attacker or living_attackers == 0
+
+	if role == "TRACKER":
+		return living_attackers == 0
+
+	return false

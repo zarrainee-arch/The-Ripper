@@ -1,4 +1,3 @@
-
 extends Control
 
 # KONFIGURASI PILIHAN PEMAIN
@@ -10,7 +9,7 @@ var selected_armor: String = "Street Clothes"
 var selected_algorithm: String = "HillClimbing"
 var selected_seed: int = -1
 
-const MAX_NPC: int = 10
+const MAX_NPC: int = 5
 
 @onready var pages = $ContentPanel/Pages
 @onready var seed_input = $ContentPanel/Pages/SeedPanel/LineEdit
@@ -86,13 +85,11 @@ func _on_back_button_pressed() -> void:
         "res://select_difficulty.tscn"
 	)
 
-
 # PILIHAN JUMLAH NPC
 func update_npc_display() -> void:
 	street_angka.text = str(selected_npc_composition[0])
 	knife_angka.text = str(selected_npc_composition[1])
 	heavy_angka.text = str(selected_npc_composition[2])
-
 
 func change_npc_count(npc_index: int, amount: int) -> void:
 	var current_total: int = (
@@ -107,9 +104,9 @@ func change_npc_count(npc_index: int, amount: int) -> void:
 	if amount < 0 and current_value <= 0:
 		return
 
-	# Total semua NPC tidak boleh lebih dari 10
+	# Total semua NPC tidak boleh lebih dari 5
 	if amount > 0 and current_total >= MAX_NPC:
-		print("Maksimal total NPC adalah 10!")
+		print("Maksimal total NPC adalah 5!")
 		return
 
 	selected_npc_composition[npc_index] += amount
@@ -169,7 +166,7 @@ func set_npc_composition(
 	)
 
 	if total < 1 or total > MAX_NPC:
-		print("Total NPC harus antara 1 sampai 10!")
+		print("Total NPC harus antara 1 sampai 5!")
 		return
 
 	selected_npc_composition = composition
@@ -205,8 +202,6 @@ func select_weapon(weapon_name: String) -> void:
 	selected_weapon = weapon_name
 	update_weapon_display()
 	print("Weapon dipilih: ", selected_weapon)
-
-
 # PILIHAN ARMOR
 func _on_street_pressed() -> void:
 	select_armor("Street Clothes")

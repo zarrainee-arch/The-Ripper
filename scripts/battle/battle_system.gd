@@ -4,7 +4,8 @@ extends Node
 enum Action { ATTACK, DEFEND, POTION }
 
 const MAX_HP := 100
-const ATTACK_DAMAGE := 5
+const PLAYER_ATTACK_DAMAGE := 20
+const NPC_ATTACK_DAMAGE := 5
 const DEFEND_REDUCTION := 0.5
 const POTION_HEAL := 10
 const MAX_POTIONS := 3
@@ -112,6 +113,14 @@ func start_battle(_enemy_count: int = -1) -> void:
 	state = BattleState.new(MAX_HP, 0, "PLAYER")
 	state.setup_npcs(enemy_nodes.size(), MAX_HP)
 	state.player_potions = MAX_POTIONS
+
+	state.npc_roles.clear()
+
+	for enemy in enemy_nodes:
+		var role := str(enemy.get_meta("agent_role", "ATTACKER"))
+		state.npc_roles.append(role)
+
+	print("BATTLE NPC ROLES: ", state.npc_roles)
 
 	battle_running = true
 	ai_thinking = false
@@ -275,6 +284,7 @@ func _initialize_battle_search_state() -> void:
 	battle_search_state.npc_hps = state.npc_hps.duplicate()
 	battle_search_state.npc_defendings = state.npc_defendings.duplicate()
 	battle_search_state.npc_potions = state.npc_potions.duplicate()
+	battle_search_state.npc_roles = state.npc_roles.duplicate()
 	battle_search_state.player_defending = state.player_defending
 	battle_search_state.target_index = state.target_index
 	var npc_order: Array[int] = []
@@ -451,7 +461,7 @@ func attack_player() -> void:
 		selected_target_index = get_first_living_enemy()
 		return
 
-	var damage := ATTACK_DAMAGE
+	var damage := PLAYER_ATTACK_DAMAGE
 
 	if state.npc_defendings[target]:
 		damage = int(damage * DEFEND_REDUCTION)
@@ -471,16 +481,16 @@ func attack_player() -> void:
 		state.npc_hps[target]
 	)
 
-	# Jika target mati, pindah ke NPC hidup berikutnya.
+	# Jika target mati, hilangkan NPC dari arena.
 	if state.npc_hps[target] <= 0:
+		if target < enemy_nodes.size():
+			var dead_enemy = enemy_nodes[target]
+			if is_instance_valid(dead_enemy):
+				dead_enemy.queue_free()
+			
 		selected_target_index = get_first_living_enemy()
-
-		print(
-			"TARGET DEFEATED. NEW TARGET: ",
-			selected_target_index
-		)
-
-
+			
+		print("TARGET DEFEATED. NEW TARGET: ",selected_target_index)
 
 func _run_npc_turn() -> void:
 	if not battle_running or state == null:
@@ -549,7 +559,7 @@ func attack_enemy(index: int) -> void:
 	if not battle_running or state == null:
 		return
 
-	var damage := ATTACK_DAMAGE
+	var damage := NPC_ATTACK_DAMAGE
 
 	if state.player_defending:
 		damage = int(damage * DEFEND_REDUCTION)

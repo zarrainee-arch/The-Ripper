@@ -7,7 +7,7 @@ const NPC_COUNT_MIN: int = 1 # Menentukan jumlah minimal NPC.
 const NPC_COUNT_MAX: int = 5 # Menentukan jumlah maksimal NPC sesuai Stage 5.
 const MAX_FITNESS: float = 100.0 # Menentukan nilai fitness maksimal.
 const TOLERANCE: float = 2.0 # Menentukan batas toleransi pencapaian difficulty.
-const RAW_MAX: float = 312.0 # Menentukan nilai maksimum kekuatan mentah NPC.
+const RAW_MAX: float = 156.0 # Menentukan nilai maksimum kekuatan mentah NPC.
 
 const ALGORITHM_HILL_CLIMBING: String = "HillClimbing" # Menyimpan nama algoritma Hill Climbing.
 const ALGORITHM_RANDOM_RESTART: String = "RandomRestart" # Menyimpan nama algoritma Random Restart.

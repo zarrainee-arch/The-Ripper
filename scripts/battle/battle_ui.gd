@@ -111,30 +111,26 @@ func update_ui() -> void:
 	# Cek apakah data BattleSystem tersedia
 	if battle_system == null or battle_system.state == null:
 		return
-
 	# Ambil data kondisi battle
 	var state = battle_system.state
-
 	# Perbarui HP Player
 	if player_world_hp != null:
 		player_world_hp.value = state.player_hp
-
 	# Ambil daftar NPC
 	var enemies = get_parent().npcs
-
 	# Perbarui HP setiap NPC
 	for i in range(enemies.size()):
 		if i >= state.npc_hps.size():
 			break
-
-		# Ambil NPC dan HealthBar miliknya
 		var enemy = enemies[i]
+		# Lewati NPC yang sudah dihapus dari arena
+		if not is_instance_valid(enemy):
+			continue
+		# Ambil NPC dan HealthBar miliknya
 		var enemy_hp_bar = enemy.get_node_or_null("HealthBar") as ProgressBar
-
 		# Perbarui nilai HP NPC
 		if enemy_hp_bar != null:
 			enemy_hp_bar.value = state.npc_hps[i]
-
 	# Perbarui kondisi tombol dan jumlah potion
 	update_buttons()
 	update_potion_display()

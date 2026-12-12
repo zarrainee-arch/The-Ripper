@@ -536,7 +536,7 @@ func update_meu_debug():
 	var actions: Dictionary = {}
 
 	# ATTACK: estimasi hasil serangan dan peluang menerima damage.
-	var attack_damage: float = float(battle_system.ATTACK_DAMAGE)
+	var attack_damage: float = float(battle_system.PLAYER_ATTACK_DAMAGE)
 	var target_index: int = battle_system.get_first_living_enemy()
 	var target_hp: float = 0.0
 
@@ -1039,107 +1039,116 @@ func update_bayesian_debug() -> void:
 				+ "\nTurn: " + str(source_turn)
 			)
 
+
 # MULTI-AGENT DEBUG
-# Memperbarui seluruh informasi pada tab Multi-Agent.
+# Bagian ini mengatur semua informasi yang muncul di tab Multi-Agent.
 func update_multi_agent_debug() -> void:
 	# Memastikan objek game tersedia.
 	if game == null:
 		return
 
-	# Mengambil data pembagian role dari game.
+	# Mengambil data pembagian role NPC dari game.
 	var assignment: Dictionary = game.agent_assignment
 
-	# Mengambil Coordinator yang mengelola seluruh agent.
+	# Mengambil Coordinator yang mengelola semua agent.
 	var coordinator = game.coordinator_agent
 
-	# Mengambil objek Groq LLM.
+	# Mengambil objek Groq LLM dari game.
 	var llm = game.groq_llm
+
 	# NPC ROLE DISTRIBUTION
-	if role_distribution_label:
+	# Memastikan label pembagian role tersedia.
+	if is_instance_valid(role_distribution_label):
+		# Menyiapkan teks kosong untuk menampung informasi NPC.
 		var role_text := ""
 
-		# Menampilkan identitas Coordinator secara lengkap.
+		# Mengambil NPC yang ditunjuk sebagai Coordinator.
 		var coordinator_npc = assignment.get("coordinator")
 
+		# Memastikan NPC Coordinator benar-benar tersedia.
 		if is_instance_valid(coordinator_npc):
-			var coordinator_id = str(
-			coordinator_npc.get_meta("agent_id", "UNKNOWN")
-			)
+			# Menambahkan identitas dan keterangan role Coordinator.
+			role_text += format_npc_role(coordinator_npc)
 
-			var coordinator_role = str(
-			coordinator_npc.get_meta("agent_role", "COORDINATOR")
-			)
+			# Memberikan jarak antar informasi NPC.
+			role_text += "\n"
 
-			role_text += "COORDINATOR:\n"
-			role_text += "ID: " + coordinator_id + "\n"
-			role_text += "NPC Name: " + coordinator_npc.name + "\n"
-			role_text += "Role: " + coordinator_role + "\n"
-		else:
-			role_text += "COORDINATOR: Belum tersedia\n"
-			
-		# Menampilkan seluruh NPC Attacker.
+		# Mengambil seluruh NPC yang mendapat role Attacker.
 		var attackers: Array = assignment.get("attackers", [])
 
-		role_text += "\nATTACKERS:\n"
+		# Membaca setiap NPC Attacker satu per satu.
+		for enemy in attackers:
+			# Memastikan NPC Attacker masih tersedia.
+			if is_instance_valid(enemy):
+				# Menambahkan identitas dan keterangan role Attacker.
+				role_text += format_npc_role(enemy)
 
-		if attackers.is_empty():
-			role_text += "- Tidak ada Attacker\n"
-		else:
-			for enemy in attackers:
-				if is_instance_valid(enemy):
-					role_text += "- " + enemy.name + "\n"
+				# Memberikan jarak antar informasi NPC.
+				role_text += "\n"
 
-		# Menampilkan seluruh NPC Tracker.
+		# Mengambil seluruh NPC yang mendapat role Tracker.
 		var trackers: Array = assignment.get("trackers", [])
 
-		role_text += "\nTRACKERS:\n"
+		# Membaca setiap NPC Tracker satu per satu.
+		for enemy in trackers:
+			# Memastikan NPC Tracker masih tersedia.
+			if is_instance_valid(enemy):
+				# Menambahkan identitas dan keterangan role Tracker.
+				role_text += format_npc_role(enemy)
 
-		if trackers.is_empty():
-			role_text += "- Tidak ada Tracker\n"
-		else:
-			for enemy in trackers:
-				if is_instance_valid(enemy):
-					role_text += "- " + enemy.name + "\n"
+				# Memberikan jarak antar informasi NPC.
+				role_text += "\n"
 
-		# Menampilkan hasil pembagian role.
-		role_distribution_label.text = role_text
-		
+		# Menampilkan informasi role NPC ke dalam overlay.
+		role_distribution_label.text = (
+			role_text if not role_text.is_empty()
+			else "Belum ada pembagian role NPC."
+		)
+
 	# AGENT STATUS
-	if agent_status_label:
+	# Memastikan label status agent tersedia.
+	if is_instance_valid(agent_status_label):
+		# Menyiapkan teks kosong untuk status agent.
 		var status_text := ""
 
-		# Menampilkan status Coordinator.
+		# Memeriksa apakah Coordinator aktif.
 		if is_instance_valid(coordinator) and coordinator.is_active():
+			# Menampilkan status Coordinator aktif.
 			status_text += "Coordinator: ACTIVE\n"
 		else:
+			# Menampilkan status Coordinator tidak aktif.
 			status_text += "Coordinator: INACTIVE\n"
 
-		# Menampilkan status setiap AttackerAgent.
+		# Memastikan objek Coordinator tersedia sebelum membaca agent.
 		if is_instance_valid(coordinator):
+			# Memberikan judul untuk daftar Attacker.
 			status_text += "\nATTACKER STATUS:\n"
 
+			# Membaca seluruh Attacker yang dikelola Coordinator.
 			for attacker in coordinator.attackers:
+				# Melewati agent yang sudah tidak tersedia.
 				if not is_instance_valid(attacker):
 					continue
 
+				# Menentukan status aktif atau tidak aktif.
 				var attacker_status := "ACTIVE" if attacker.is_active() else "INACTIVE"
 
-				status_text += (
-					str(attacker.agent_id)
-					+ " : "
-					+ attacker_status
-					+ "\n"
-				)
+				# Menampilkan ID dan status Attacker.
+				status_text += str(attacker.agent_id) + " : " + attacker_status + "\n"
 
-			# Menampilkan status setiap TrackerAgent.
+			# Memberikan judul untuk daftar Tracker.
 			status_text += "\nTRACKER STATUS:\n"
 
+			# Membaca seluruh Tracker yang dikelola Coordinator.
 			for tracker in coordinator.trackers:
+				# Melewati agent yang sudah tidak tersedia.
 				if not is_instance_valid(tracker):
 					continue
 
+				# Menentukan status aktif atau tidak aktif.
 				var tracker_status := "ACTIVE" if tracker.is_active() else "INACTIVE"
 
+				# Menampilkan ID, status, dan tindakan Tracker.
 				status_text += (
 					str(tracker.agent_id)
 					+ " : "
@@ -1149,98 +1158,175 @@ func update_multi_agent_debug() -> void:
 					+ "\n"
 				)
 		else:
+			# Memberikan informasi jika agent belum dibuat.
 			status_text += "\nAgent belum diinisialisasi."
 
-		# Menampilkan status seluruh agent.
+		# Menampilkan seluruh status agent ke overlay.
 		agent_status_label.text = status_text
-		
+
 	# LLM COMMUNICATION
-	if llm_communication_label:
+	# Memastikan label komunikasi LLM tersedia.
+	if is_instance_valid(llm_communication_label):
+		# Menyiapkan teks kosong untuk informasi Groq.
 		var llm_text := ""
 
-		# Memeriksa ketersediaan objek Groq.
+		# Memeriksa apakah objek Groq sudah dibuat.
 		if is_instance_valid(llm):
+			# Menampilkan nama provider yang digunakan.
 			llm_text += "Provider: Groq API\n"
 
-			# Menampilkan ketersediaan API key tanpa membocorkan isinya.
-			llm_text += (
-				"API Key: AVAILABLE\n"
-				if not llm.api_key.is_empty()
-				else "API Key: NOT AVAILABLE\n"
-			)
+			# Memeriksa API key tanpa menampilkan isi rahasianya.
+			if not llm.api_key.is_empty():
+				# Menampilkan bahwa API key tersedia.
+				llm_text += "API Key: AVAILABLE\n"
+			else:
+				# Menampilkan bahwa API key belum tersedia.
+				llm_text += "API Key: NOT AVAILABLE\n"
 
-			# Menampilkan status request.
-			llm_text += (
-				"Request Status: REQUESTING\n"
-				if llm.is_requesting
-				else "Request Status: IDLE\n"
-			)
+			# Memeriksa apakah request Groq sedang berjalan.
+			if llm.is_requesting:
+				# Menampilkan status request yang sedang berjalan.
+				llm_text += "Request Status: REQUESTING\n"
+			else:
+				# Menampilkan status request yang sedang tidak berjalan.
+				llm_text += "Request Status: IDLE\n"
 
-			# Menampilkan status menunggu keputusan Coordinator.
+			# Memastikan Coordinator tersedia untuk diperiksa.
 			if is_instance_valid(coordinator):
-				llm_text += (
-					"Coordinator: WAITING FOR DECISION\n"
-					if coordinator.waiting_for_decision
-					else "Coordinator: READY\n"
-				)
+				# Memeriksa apakah Coordinator sedang menunggu keputusan.
+				if coordinator.waiting_for_decision:
+					# Menampilkan status Coordinator sedang menunggu.
+					llm_text += "Coordinator: WAITING FOR DECISION\n"
+				else:
+					# Menampilkan status Coordinator siap.
+					llm_text += "Coordinator: READY\n"
 
-				# Menampilkan keputusan terakhir dari LLM.
+				# Memberikan judul untuk keputusan terakhir.
 				llm_text += "\nLAST DECISION:\n"
 
+				# Memeriksa apakah keputusan sudah diterima.
 				if coordinator.current_decision.is_empty():
+					# Menampilkan pesan jika belum ada keputusan.
 					llm_text += "Belum ada keputusan.\n"
 				else:
-					llm_text += JSON.stringify(
-						coordinator.current_decision,
-						"\t"
-					)
+					# Mengubah keputusan Dictionary menjadi teks JSON.
+					llm_text += JSON.stringify(coordinator.current_decision, "\t")
 		else:
+			# Menampilkan pesan jika Groq belum dibuat.
 			llm_text = "Groq LLM belum diinisialisasi."
 
-		# Menampilkan informasi komunikasi LLM.
+		# Menampilkan informasi komunikasi LLM ke overlay.
 		llm_communication_label.text = llm_text
-		
+
 	# AGENT COMMUNICATION
-	if agent_communication_label:
+	# Memastikan label komunikasi antar-agent tersedia.
+	if is_instance_valid(agent_communication_label):
+		# Menyiapkan teks kosong untuk laporan agent.
 		var communication_text := ""
 
 		# Memastikan Coordinator tersedia.
 		if is_instance_valid(coordinator):
-			# Mengambil seluruh laporan terbaru dari agent.
+			# Mengambil kumpulan laporan terbaru dari Coordinator.
 			var reports: Dictionary = coordinator.latest_reports
 
+			# Memeriksa apakah sudah ada laporan agent.
 			if reports.is_empty():
+				# Menampilkan pesan jika laporan belum tersedia.
 				communication_text = "Belum ada laporan dari agent."
 			else:
-				# Menampilkan laporan setiap agent.
+				# Membaca laporan setiap agent.
 				for agent_id in reports:
+					# Mengambil laporan berdasarkan ID agent.
 					var report: Dictionary = reports[agent_id]
 
-					communication_text += (
-						"Agent: " + str(agent_id) + "\n"
-					)
+					# Menampilkan identitas agent.
+					communication_text += "Agent: " + str(agent_id) + "\n"
 
-					communication_text += (
-						"Role: "
-						+ str(report.get("role", "-"))
-						+ "\n"
-					)
+					# Menampilkan role agent.
+					communication_text += "Role: " + str(report.get("role", "-")) + "\n"
 
-					communication_text += (
-						"Action: "
-						+ str(report.get("action", "-"))
-						+ "\n"
-					)
+					# Menampilkan tindakan yang sedang dilakukan agent.
+					communication_text += "Action: " + str(report.get("action", "-")) + "\n"
 
-					communication_text += (
-						"Path Status: "
-						+ str(report.get("path_status", "-"))
-						+ "\n"
-					)
+					# Menampilkan status jalur pergerakan agent.
+					communication_text += "Path Status: " + str(report.get("path_status", "-")) + "\n"
 
+					# Memberikan garis pemisah antar laporan agent.
 					communication_text += "----------------------\n"
 		else:
+			# Menampilkan pesan jika Coordinator belum tersedia.
 			communication_text = "Coordinator belum tersedia."
 
-		# Menampilkan komunikasi dan laporan antar-agent.
+		# Menampilkan laporan komunikasi agent ke overlay.
 		agent_communication_label.text = communication_text
+
+
+# MEMBERIKAN KETERANGAN UNTUK SETIAP ROLE.
+# Fungsi ini menjelaskan arti role CSP dan Multi-Agent.
+func get_role_description(role: String, role_type: String) -> String:
+	# Memeriksa apakah role berasal dari sistem CSP.
+	if role_type == "CSP":
+		# Memeriksa jenis role CSP.
+		match role:
+			# Menjelaskan tugas Leader.
+			"LEADER":
+				return "Pemimpin kelompok NPC."
+
+			# Menjelaskan tugas Follower.
+			"FOLLOWER":
+				return "Anggota kelompok NPC."
+
+	# Memeriksa apakah role berasal dari sistem Multi-Agent.
+	if role_type == "AGENT":
+		# Memeriksa jenis role Multi-Agent.
+		match role:
+			# Menjelaskan tugas Coordinator.
+			"COORDINATOR":
+				return "Mengatur strategi dan membagikan instruksi."
+
+			# Menjelaskan tugas Attacker.
+			"ATTACKER":
+				return "Mengejar pemain berdasarkan instruksi."
+
+			# Menjelaskan tugas Tracker.
+			"TRACKER":
+				return "Melacak posisi pemain dan mengirim laporan."
+
+	# Memberikan keterangan jika role tidak dikenali.
+	return "Keterangan tidak tersedia."
+
+
+# MENAMPILKAN IDENTITAS DAN KETERANGAN ROLE NPC.
+# Fungsi ini menyusun informasi satu NPC menjadi teks.
+func format_npc_role(enemy) -> String:
+	# Memeriksa apakah objek NPC masih tersedia.
+	if not is_instance_valid(enemy):
+		# Mengembalikan teks kosong jika NPC tidak tersedia.
+		return ""
+
+	# Mengambil role NPC dari sistem CSP.
+	var csp_role := str(enemy.get_meta("planning_role", "UNASSIGNED"))
+
+	# Mengambil role NPC dari sistem Multi-Agent.
+	var agent_role := str(enemy.get_meta("agent_role", "UNASSIGNED"))
+
+	# Menyiapkan teks informasi NPC.
+	var role_text := ""
+
+	# Menampilkan nama NPC.
+	role_text += "NPC: " + str(enemy.name) + "\n"
+
+	# Menampilkan role CSP NPC.
+	role_text += "CSP Role: " + csp_role + "\n"
+
+	# Menampilkan keterangan role CSP.
+	role_text += "Description: " + get_role_description(csp_role, "CSP") + "\n"
+
+	# Menampilkan role Multi-Agent NPC.
+	role_text += "Agent Role: " + agent_role + "\n"
+
+	# Menampilkan keterangan role Multi-Agent.
+	role_text += "Description: " + get_role_description(agent_role, "AGENT") + "\n"
+
+	# Mengembalikan seluruh informasi NPC.
+	return role_text

@@ -56,10 +56,10 @@ Rules:
 Required JSON format:
 {
   "attacker_instruction": {
-    "action": "CHASE"
+	"action": "CHASE"
   },
   "tracker_instruction": {
-    "action": "TRACK"
+	"action": "TRACK"
   }
 }
 """
