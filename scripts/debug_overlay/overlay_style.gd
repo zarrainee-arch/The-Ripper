@@ -79,10 +79,33 @@ var marginal_label: Label
 var bayes_update_label: Label
 var evidence_label: Label
 
+# Referensi label untuk tab Multi-Agent.
+var role_distribution_label: Label
+var agent_status_label: Label
+var llm_communication_label: Label
+var agent_communication_label: Label
+
 func _ready():
 	game = get_parent()
 	battle_system = game.get_node_or_null("BattleSystem")
 
+		# Mengambil referensi label pada tab Multi_Agent.
+	role_distribution_label = get_node_or_null(
+		"UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox/RoleDistributionLabel"
+	)
+
+	agent_status_label = get_node_or_null(
+		"UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox/AgentStatusLabel"
+	)
+
+	llm_communication_label = get_node_or_null(
+		"UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox/LLMCommunicationLabel"
+	)
+
+	agent_communication_label = get_node_or_null(
+		"UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox/AgentCommunicationLabel"
+	)
+	
 	if battle_system:
 		planning_controller = battle_system.planning_controller
 		if planning_controller:
@@ -204,6 +227,7 @@ func _process(_delta):
 	update_meu_debug()
 	update_inference_debug()
 	update_bayesian_debug()
+	update_multi_agent_debug()
 
 	overview_refresh_elapsed += _delta
 
@@ -924,7 +948,6 @@ func clear(next_battle_epoch: int) -> void:
 	
 	
 # BAYESIAN DEBUG
-
 func update_bayesian_debug() -> void:
 	if planning_controller == null:
 		return
@@ -1015,3 +1038,209 @@ func update_bayesian_debug() -> void:
 				"Evidence: " + str(bayes_data.get("evidence", "-"))
 				+ "\nTurn: " + str(source_turn)
 			)
+
+# MULTI-AGENT DEBUG
+# Memperbarui seluruh informasi pada tab Multi-Agent.
+func update_multi_agent_debug() -> void:
+	# Memastikan objek game tersedia.
+	if game == null:
+		return
+
+	# Mengambil data pembagian role dari game.
+	var assignment: Dictionary = game.agent_assignment
+
+	# Mengambil Coordinator yang mengelola seluruh agent.
+	var coordinator = game.coordinator_agent
+
+	# Mengambil objek Groq LLM.
+	var llm = game.groq_llm
+	# NPC ROLE DISTRIBUTION
+	if role_distribution_label:
+		var role_text := ""
+
+		# Menampilkan identitas Coordinator secara lengkap.
+		var coordinator_npc = assignment.get("coordinator")
+
+		if is_instance_valid(coordinator_npc):
+			var coordinator_id = str(
+			coordinator_npc.get_meta("agent_id", "UNKNOWN")
+			)
+
+			var coordinator_role = str(
+			coordinator_npc.get_meta("agent_role", "COORDINATOR")
+			)
+
+			role_text += "COORDINATOR:\n"
+			role_text += "ID: " + coordinator_id + "\n"
+			role_text += "NPC Name: " + coordinator_npc.name + "\n"
+			role_text += "Role: " + coordinator_role + "\n"
+		else:
+			role_text += "COORDINATOR: Belum tersedia\n"
+			
+		# Menampilkan seluruh NPC Attacker.
+		var attackers: Array = assignment.get("attackers", [])
+
+		role_text += "\nATTACKERS:\n"
+
+		if attackers.is_empty():
+			role_text += "- Tidak ada Attacker\n"
+		else:
+			for enemy in attackers:
+				if is_instance_valid(enemy):
+					role_text += "- " + enemy.name + "\n"
+
+		# Menampilkan seluruh NPC Tracker.
+		var trackers: Array = assignment.get("trackers", [])
+
+		role_text += "\nTRACKERS:\n"
+
+		if trackers.is_empty():
+			role_text += "- Tidak ada Tracker\n"
+		else:
+			for enemy in trackers:
+				if is_instance_valid(enemy):
+					role_text += "- " + enemy.name + "\n"
+
+		# Menampilkan hasil pembagian role.
+		role_distribution_label.text = role_text
+		
+	# AGENT STATUS
+	if agent_status_label:
+		var status_text := ""
+
+		# Menampilkan status Coordinator.
+		if is_instance_valid(coordinator) and coordinator.is_active():
+			status_text += "Coordinator: ACTIVE\n"
+		else:
+			status_text += "Coordinator: INACTIVE\n"
+
+		# Menampilkan status setiap AttackerAgent.
+		if is_instance_valid(coordinator):
+			status_text += "\nATTACKER STATUS:\n"
+
+			for attacker in coordinator.attackers:
+				if not is_instance_valid(attacker):
+					continue
+
+				var attacker_status := "ACTIVE" if attacker.is_active() else "INACTIVE"
+
+				status_text += (
+					str(attacker.agent_id)
+					+ " : "
+					+ attacker_status
+					+ "\n"
+				)
+
+			# Menampilkan status setiap TrackerAgent.
+			status_text += "\nTRACKER STATUS:\n"
+
+			for tracker in coordinator.trackers:
+				if not is_instance_valid(tracker):
+					continue
+
+				var tracker_status := "ACTIVE" if tracker.is_active() else "INACTIVE"
+
+				status_text += (
+					str(tracker.agent_id)
+					+ " : "
+					+ tracker_status
+					+ " | Action: "
+					+ str(tracker.current_action)
+					+ "\n"
+				)
+		else:
+			status_text += "\nAgent belum diinisialisasi."
+
+		# Menampilkan status seluruh agent.
+		agent_status_label.text = status_text
+		
+	# LLM COMMUNICATION
+	if llm_communication_label:
+		var llm_text := ""
+
+		# Memeriksa ketersediaan objek Groq.
+		if is_instance_valid(llm):
+			llm_text += "Provider: Groq API\n"
+
+			# Menampilkan ketersediaan API key tanpa membocorkan isinya.
+			llm_text += (
+				"API Key: AVAILABLE\n"
+				if not llm.api_key.is_empty()
+				else "API Key: NOT AVAILABLE\n"
+			)
+
+			# Menampilkan status request.
+			llm_text += (
+				"Request Status: REQUESTING\n"
+				if llm.is_requesting
+				else "Request Status: IDLE\n"
+			)
+
+			# Menampilkan status menunggu keputusan Coordinator.
+			if is_instance_valid(coordinator):
+				llm_text += (
+					"Coordinator: WAITING FOR DECISION\n"
+					if coordinator.waiting_for_decision
+					else "Coordinator: READY\n"
+				)
+
+				# Menampilkan keputusan terakhir dari LLM.
+				llm_text += "\nLAST DECISION:\n"
+
+				if coordinator.current_decision.is_empty():
+					llm_text += "Belum ada keputusan.\n"
+				else:
+					llm_text += JSON.stringify(
+						coordinator.current_decision,
+						"\t"
+					)
+		else:
+			llm_text = "Groq LLM belum diinisialisasi."
+
+		# Menampilkan informasi komunikasi LLM.
+		llm_communication_label.text = llm_text
+		
+	# AGENT COMMUNICATION
+	if agent_communication_label:
+		var communication_text := ""
+
+		# Memastikan Coordinator tersedia.
+		if is_instance_valid(coordinator):
+			# Mengambil seluruh laporan terbaru dari agent.
+			var reports: Dictionary = coordinator.latest_reports
+
+			if reports.is_empty():
+				communication_text = "Belum ada laporan dari agent."
+			else:
+				# Menampilkan laporan setiap agent.
+				for agent_id in reports:
+					var report: Dictionary = reports[agent_id]
+
+					communication_text += (
+						"Agent: " + str(agent_id) + "\n"
+					)
+
+					communication_text += (
+						"Role: "
+						+ str(report.get("role", "-"))
+						+ "\n"
+					)
+
+					communication_text += (
+						"Action: "
+						+ str(report.get("action", "-"))
+						+ "\n"
+					)
+
+					communication_text += (
+						"Path Status: "
+						+ str(report.get("path_status", "-"))
+						+ "\n"
+					)
+
+					communication_text += "----------------------\n"
+		else:
+			communication_text = "Coordinator belum tersedia."
+
+		# Menampilkan komunikasi dan laporan antar-agent.
+		agent_communication_label.text = communication_text

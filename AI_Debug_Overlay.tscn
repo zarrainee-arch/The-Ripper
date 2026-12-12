@@ -61,7 +61,7 @@ text = "X"
 [node name="DebugTabs" type="TabContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox" unique_id=824882428]
 layout_mode = 2
 theme_override_constants/icon_separation = 4
-current_tab = 8
+current_tab = 9
 script = ExtResource("1_deq85")
 
 [node name="Overview" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=1517935198]
@@ -493,83 +493,132 @@ layout_mode = 2
 text = "Waiting for AI..."
 autowrap_mode = 2
 
-[node name="MDP_VI" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=2037673451]
+[node name="MDP_VI" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=1487588638]
+visible = false
 layout_mode = 2
 metadata/_tab_index = 8
 
-[node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI" unique_id=1961620302]
+[node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI" unique_id=1232201948]
 layout_mode = 0
 offset_right = 337.0
 offset_bottom = 578.0
 theme_override_constants/margin_top = 12
 
-[node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer" unique_id=1369219180]
+[node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer" unique_id=747372941]
 layout_mode = 2
 
-[node name="MDPVIVBox" type="VBoxContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer" unique_id=472257746]
+[node name="MDPVIVBox" type="VBoxContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer" unique_id=175724934]
 layout_mode = 2
 
-[node name="ModelStateTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1668518133]
+[node name="ModelStateTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=22393692]
 layout_mode = 2
 text = "MODEL STATES"
 
-[node name="ModelStateLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=569611977]
+[node name="ModelStateLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=2043037445]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="RewardTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=861739695]
+[node name="RewardTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1738131102]
 layout_mode = 2
 text = "REWARD BY STATE"
 
-[node name="RewardLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=608131537]
+[node name="RewardLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=2036173429]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="DiscountFactorTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=486976817]
+[node name="DiscountFactorTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1203158878]
 layout_mode = 2
 text = "DISCOUNT FACTOR"
 
-[node name="DiscountLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=537791117]
+[node name="DiscountLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=125494504]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="ValuesTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=198533515]
+[node name="ValuesTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1617687004]
 layout_mode = 2
 text = "VALUES"
 
-[node name="ValuesLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1024677361]
+[node name="ValuesLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1617435399]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="QValuesTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=472000301]
+[node name="QValuesTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=963839841]
 layout_mode = 2
 text = "Q VALUES"
 
-[node name="QValuesLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1733992833]
+[node name="QValuesLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1301364570]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="DeltaTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=833189197]
+[node name="DeltaTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=2060891175]
 layout_mode = 2
 text = "DELTA"
 
-[node name="DeltaLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1746394840]
+[node name="DeltaLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=2037428202]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="IterationStatusTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1893859186]
+[node name="IterationStatusTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=248721960]
 layout_mode = 2
 text = "ITERATIONS STATUS"
 
-[node name="IterationLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=2108315251]
+[node name="IterationLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=634155919]
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="TerminalValueTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=1414815985]
+[node name="TerminalValueTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=812587228]
 layout_mode = 2
 text = "TERMINAL VALUE"
 
-[node name="TerminalValueLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=418669155]
+[node name="TerminalValueLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer/ScrollContainer/MDPVIVBox" unique_id=358825777]
+layout_mode = 2
+text = "Waiting for AI..."
+
+[node name="Multi_Agent" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=2037673451]
+layout_mode = 2
+metadata/_tab_index = 9
+
+[node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent" unique_id=1961620302]
+layout_mode = 0
+offset_right = 337.0
+offset_bottom = 578.0
+theme_override_constants/margin_top = 12
+
+[node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer" unique_id=1369219180]
+layout_mode = 2
+
+[node name="MultiAgentVBox" type="VBoxContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer" unique_id=472257746]
+layout_mode = 2
+
+[node name="RoleDistributionTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=1668518133]
+layout_mode = 2
+text = "NPC ROLE DISTRIBUTION"
+
+[node name="RoleDistributionLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=569611977]
+layout_mode = 2
+text = "Waiting for AI..."
+
+[node name="AgentStatusTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=861739695]
+layout_mode = 2
+text = "AGENT STATUS"
+
+[node name="AgentStatusLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=608131537]
+layout_mode = 2
+text = "Waiting for AI..."
+
+[node name="LLMComunicationTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=486976817]
+layout_mode = 2
+text = "LLM COMMUNICATION"
+
+[node name="LLMCommunicationLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=537791117]
+layout_mode = 2
+text = "Waiting for AI..."
+
+[node name="AgentCommunicationTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=198533515]
+layout_mode = 2
+text = "AGENT COMMUNICATION"
+
+[node name="AgentCommunicationLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Multi_Agent/MarginContainer/ScrollContainer/MultiAgentVBox" unique_id=1024677361]
 layout_mode = 2
 text = "Waiting for AI..."
 
