@@ -8,7 +8,6 @@ const ATTACK_DAMAGE := 5
 const DEFEND_REDUCTION := 0.5
 const POTION_HEAL := 10
 const MAX_POTIONS := 3
-const MAX_ATTACKERS_PER_ROUND := 2
 const NPC_ATTACK_DELAY := 0.35
 
 var state: BattleState
@@ -51,18 +50,13 @@ var inference_log
 var inference_engine
 var last_inference_result: Dictionary = {}
 
+var battle_search_state: BattleState = null # Menyimpan state simulasi terpisah dari battle asli.
+var battle_ai_mode: String = "alpha_beta" # Menentukan algoritma yang dipakai untuk memilih aksi NPC.
 
-#const BAYES_UPDATER = preload("res://scripts/bayes_belief/bayesian_updater1.gd")
-#const TRANSITION_MODEL = preload("res://scripts/bayes_belief/transition_model1.gd")
-#const UNCERTAINTY_BELIEF = preload("res://scripts/bayes_belief/uncertainty_belief1.gd")
-#
-#var bayes_updater = BAYES_UPDATER.new()
-#var transition_model = TRANSITION_MODEL.new()
-#var uncertainty_belief = UNCERTAINTY_BELIEF.new()
-#var active_bayesian_belief: Dictionary = {}
-#var last_bayesian_result: Dictionary = {}
-#var last_bayesian_evidence: String = "-"
-#var last_bayesian_status: String = "WAITING"
+# Bayesian Belief
+const BAYES_UPDATER = preload("res://scripts/bayes_belief/bayesian_updater1.gd")
+const UNCERTAINTY_BELIEF = preload("res://scripts/bayes_belief/uncertainty_belief1.gd")
+const TRANSITION_MODEL = preload("res://scripts/bayes_belief/transition_model1.gd")
 
 func _ready() -> void:
 #	automated planning
@@ -126,9 +120,40 @@ func start_battle(_enemy_count: int = -1) -> void:
 	# Automated planning: memastikan controller siap ketika battle dimulai
 	planning_turn_counter = 0
 	planning_controller.reset_for_new_battle()
-	#initialize_bayesian_belief()
 	planning_controller.set_planner_mode(Global.selected_pathfinding)
+	
+	
+	# TEST BAYESIAN CONFIGURATION
+	var bayes_config_result = planning_controller.configure_uncertainty_advisory(
+		{},                         # Model config
+		{},                         # Utility map
+		Callable(),                 # Belief provider
+		Callable(),                 # Transition provider
+		Callable(),                 # MEU provider
+		Callable(),                 # Likelihood validator
+		Callable(),                 # Bayesian updater
+		Callable(),                 # Prior provider
+		{
+			"AGGRESSIVE": 0.6,
+			"CAUTIOUS": 0.4
+		},
+		Callable(),                 # KB validator
+		["PLAYER_ATTACKED"]
+	)
 
+	print("===== BAYES CONFIGURATION =====")
+	print("Result: ", bayes_config_result)
+	print("Configured: ", planning_controller.uncertainty_is_configured)
+	print("Initial Belief: ", planning_controller.get_active_belief_record())
+	print("================================")
+
+	print("===== BAYESIAN INTEGRATION CHECK =====")
+	print("Controller exists: ", planning_controller != null)
+	print("Battle epoch: ", planning_controller.battle_epoch)
+	print("Bayes configured: ", planning_controller.uncertainty_is_configured)
+	print("Active belief: ", planning_controller.active_belief_record)
+	print("======================================")
+	
 	# Pilih NPC hidup pertama sebagai target awal.
 	selected_target_index = get_first_living_enemy()
 
@@ -174,8 +199,6 @@ func start_battle(_enemy_count: int = -1) -> void:
 
 	print("=== BATTLE STARTED ===")
 	print("NPC in battle: ", enemy_nodes.size())
-	print("Maximum attackers per round: ", MAX_ATTACKERS_PER_ROUND)
-
 
 func get_first_living_enemy() -> int:
 	if state == null:
@@ -243,59 +266,88 @@ func get_enemy_index_by_planning_id(npc_id: String) -> int:
 
 	return -1
 
-# membuat callback eksekusi planning
+
+# Menyiapkan salinan state battle untuk proses pencarian.
+func _initialize_battle_search_state() -> void:
+	if state == null:
+		return
+	battle_search_state = BattleState.new(state.player_hp, 0, "NPC", state.player_potions, 0)
+	battle_search_state.npc_hps = state.npc_hps.duplicate()
+	battle_search_state.npc_defendings = state.npc_defendings.duplicate()
+	battle_search_state.npc_potions = state.npc_potions.duplicate()
+	battle_search_state.player_defending = state.player_defending
+	battle_search_state.target_index = state.target_index
+	var npc_order: Array[int] = []
+	var plan: Dictionary = planning_controller.get_current_plan()
+	for step in plan.get("steps", []):
+		var npc_id := str(step.get("npc", ""))
+		var index := get_enemy_index_by_planning_id(npc_id)
+		if index != -1 and not npc_order.has(index):
+			npc_order.append(index)
+	battle_search_state.set_npc_turn_order(npc_order)
+	battle_search_state.current_turn = "NPC"
+	battle_search_state.npc_turn_position = 0
+	print("BATTLE SEARCH ORDER: ", battle_search_state.npc_turn_order)
+
+# Memilih aksi NPC menggunakan algoritma pencarian.
+func _get_npc_search_action(index: int) -> int:
+	if battle_search_state == null:
+		_initialize_battle_search_state()
+	if battle_search_state == null:
+		return Action.ATTACK
+	battle_search_state.current_turn = "NPC"
+	var position := battle_search_state.npc_turn_order.find(index)
+	if position != -1:
+		battle_search_state.npc_turn_position = position
+	var minimax_result = BattleAI.new("minimax", 3).get_best_action(battle_search_state, evaluation)
+	var alpha_beta_result = BattleAI.new("alpha_beta", 3).get_best_action(battle_search_state, evaluation)
+	last_minimax_result = minimax_result
+	last_alpha_beta_result = alpha_beta_result
+	print("MINIMAX RESULT: ", minimax_result)
+	print("ALPHA-BETA RESULT: ", alpha_beta_result)
+	var chosen_action: int = minimax_result.best_action
+	if battle_ai_mode == "alpha_beta":
+		chosen_action = alpha_beta_result.best_action
+	print("EXECUTED SEARCH ACTION: ", chosen_action, " | MODE: ", battle_ai_mode)
+	return chosen_action
+
+# Menjalankan aksi yang dipilih AI untuk NPC dari hasil Planning.
 func execute_planning_action(action: Dictionary) -> Dictionary:
 	print("EXECUTE ACTION REQUEST: ", action)
 	var npc_id := str(action.get("npc", ""))
 	var action_type := str(action.get("type", ""))
-
 	if action_type not in ["NORMAL_ATTACK", "COORDINATED_ATTACK"]:
-		return {
-			"status": "rejected",
-			"slot_completed": false,
-			"battle_over": false,
-			"reason": "unsupported_action_type"
-		}
-
+		return {"status": "rejected", "slot_completed": false, "battle_over": false, "reason": "unsupported_action_type"}
 	if not battle_running or state == null:
-		return {
-			"status": "error",
-			"slot_completed": false,
-			"battle_over": true,
-			"reason": "battle_not_running"
-		}
-
+		return {"status": "error", "slot_completed": false, "battle_over": true, "reason": "battle_not_running"}
 	var index := get_enemy_index_by_planning_id(npc_id)
-
 	if index == -1:
-		return {
-			"status": "rejected",
-			"slot_completed": false,
-			"battle_over": false,
-			"reason": "npc_not_found"
-		}
-
+		return {"status": "rejected", "slot_completed": false, "battle_over": false, "reason": "npc_not_found"}
 	if index >= state.npc_hps.size() or state.npc_hps[index] <= 0:
-		return {
-			"status": "rejected",
-			"slot_completed": false,
-			"battle_over": false,
-			"reason": "npc_not_alive"
-		}
-		
-	print("NPC EXECUTING ATTACK: ", npc_id, " | INDEX: ", index)
-	
-	await attack_enemy(index)
-	
-	#run_bayesian_update("ATTACK")
+		return {"status": "rejected", "slot_completed": false, "battle_over": false, "reason": "npc_not_alive"}
+	if battle_search_state == null:
+		_initialize_battle_search_state()
+	var chosen_action := _get_npc_search_action(index)
+	match chosen_action:
+		Action.ATTACK:
+			print("NPC SEARCH ACTION: ATTACK | ", npc_id)
+			await attack_enemy(index)
+		Action.DEFEND:
+			state.npc_defendings[index] = true
+			print("NPC SEARCH ACTION: DEFEND | ", npc_id)
+		Action.POTION:
+			if index < state.npc_potions.size() and state.npc_potions[index] > 0 and state.npc_hps[index] < MAX_HP:
+				state.npc_hps[index] = min(MAX_HP, state.npc_hps[index] + POTION_HEAL)
+				state.npc_potions[index] -= 1
+				print("NPC SEARCH ACTION: POTION | ", npc_id, " | HP: ", state.npc_hps[index])
+			else:
+				chosen_action = Action.ATTACK
+				print("NPC POTION UNAVAILABLE, FALLBACK TO ATTACK | ", npc_id)
+				await attack_enemy(index)
+	if battle_search_state != null:
+		battle_search_state = battle_search_state.apply_action_simulation(chosen_action)
 	update_battle_ui()
-
-	return {
-		"status": "executed",
-		"slot_completed": true,
-		"battle_over": state.player_hp <= 0 or get_living_enemy_count() <= 0,
-		"reason": ""
-	}
+	return {"status": "executed", "slot_completed": true, "battle_over": state.player_hp <= 0 or get_living_enemy_count() <= 0, "reason": ""}
 	
 # Mendeteksi klik pada TargetArea NPC.
 func _on_target_area_input_event(
@@ -429,58 +481,30 @@ func attack_player() -> void:
 		)
 
 
+
 func _run_npc_turn() -> void:
 	if not battle_running or state == null:
 		return
-
 	if state.current_turn != "NPC" or ai_thinking:
 		return
-
 	ai_thinking = true
 	update_battle_ui()
-
+	battle_search_state = null
 	print("=== NPC TURN: AI EVALUATION ===")
-
-	# 1. MDP: ADVISORY / DIAGNOSTIC
 	var mdp_adapter = MDPAdapter.new()
 	last_mdp_result = mdp_adapter.run_value_iteration(state)
-
 	print("=== MDP VALUE ITERATION ===")
 	print("MDP RESULT: ", last_mdp_result)
-
-	# 2. MINIMAX
-	last_minimax_result = BattleAI.new(
-		"minimax", 3
-	).get_best_action(state, evaluation)
-
-	print("=== MINIMAX RESULT ===")
-	print(last_minimax_result)
-
-	# 3. ALPHA-BETA
-	last_alpha_beta_result = BattleAI.new(
-		"alpha_beta", 3
-	).get_best_action(state, evaluation)
-
-	print("=== ALPHA-BETA RESULT ===")
-	print(last_alpha_beta_result)
-
 	if not battle_running or state == null:
 		ai_thinking = false
 		return
-
-	# 4. AUTOMATED PLANNING
-	#    GAMEPLAY EXECUTOR
 	print("=== PLANNING AI MODE ===")
-
 	planning_turn_counter += 1
-
 	var snapshot_debug = get_planning_snapshot()
-
 	print("=== SNAPSHOT DEBUG ===")
 	print(snapshot_debug)
 	print("NPC SNAPSHOT COUNT: ", snapshot_debug.get("npcs", []).size())
 	print("TARGET ALIVE: ", snapshot_debug.get("target_alive", false))
-
 	var planning_result: Dictionary = await planning_controller.run_npc_phase(
 		planning_turn_counter,
 		Callable(self, "get_planning_snapshot"),
@@ -490,36 +514,25 @@ func _run_npc_turn() -> void:
 		[],
 		-1
 	)
-
 	print("PLANNING EXECUTION RESULT: ", planning_result)
-	
-	# Refresh MEU after NPC phase has completed.
-	#if planning_controller != null:
-		#var meu_refresh_result: Dictionary = planning_controller.refresh_uncertainty_advisory()
-		#print("MEU REFRESH RESULT: ", meu_refresh_result)
-
 	ai_thinking = false
-
+	battle_search_state = null
 	if not battle_running or state == null:
 		return
-
 	if state.player_hp <= 0 or get_living_enemy_count() <= 0:
 		finish_battle()
 		return
-
-	# 5. RETURN TO PLAYER TURN
 	state.current_turn = "PLAYER"
 	update_battle_ui()
-
 	print("=== NPC PLANNING DEBUG ===")
 	print("TURN COUNTER: ", planning_turn_counter)
 	print("CURRENT TURN: ", state.current_turn)
 	print("PLANNING RESULT: ", planning_result)
-
 	print("=== PLAYER TURN ===")
 
-
 func attack_enemy(index: int) -> void:
+	print("ATTACK ENEMY CALLED | INDEX: ", index) # Melacak siapa yang memicu serangan.
+	print("CALL STACK: ", get_stack()) # Melihat jalur pemanggilan fungsi.
 	if index < 0 or index >= enemy_nodes.size():
 		return
 
@@ -546,6 +559,37 @@ func attack_enemy(index: int) -> void:
 		0,
 		state.player_hp - damage
 	)
+
+
+	# BAYESIAN UPDATE: NPC BERHASIL MENYERANG PLAYER
+	if planning_controller != null:
+		var bayes_likelihood: Dictionary = {
+			"AGGRESSIVE": {
+				"PLAYER_ATTACKED": 0.8,
+				"PLAYER_NOT_ATTACKED": 0.2
+			},
+			"CAUTIOUS": {
+				"PLAYER_ATTACKED": 0.3,
+				"PLAYER_NOT_ATTACKED": 0.7
+			}
+		}
+
+		var bayes_result: Dictionary = planning_controller.process_uncertainty_evidence(
+			planning_controller.battle_epoch,
+			planning_controller.current_turn,
+			"BATTLE_SYSTEM",
+			"NPC_ATTACK_EVENT",
+			"PLAYER_ATTACKED",
+			bayes_likelihood
+		)
+
+		print("========== BAYESIAN UPDATE ==========")
+		print("Valid: ", bayes_result.get("valid", false))
+		print("Errors: ", bayes_result.get("errors", []))
+		print("Result: ", bayes_result.get("data", {}))
+		print("Active Belief: ", planning_controller.get_active_belief_record())
+		print("=====================================")
+
 
 	print(
 		"Enemy ",
@@ -813,61 +857,178 @@ func set_planner_mode(mode: String) -> void:
 	else:
 		push_warning("Invalid planner mode: " + mode)
 
+# INI YANG BAYES
+# Mengubah BeliefRecord milik PlanningController ke format modul Bayesian.
+func _to_bayesian_belief_record(record: Dictionary) -> Dictionary:
+	var record_type: String = str(record.get("type", ""))
 
-#const BAYES_PRIOR := {
-	#"AGGRESSIVE": 0.5,
-	#"CAUTIOUS": 0.5
-#}
-#
-#const BAYES_LIKELIHOOD := {
-	#"AGGRESSIVE": {
-		#"ATTACK": 0.8,
-		#"DEFEND": 0.2
-	#},
-	#"CAUTIOUS": {
-		#"ATTACK": 0.3,
-		#"DEFEND": 0.7
-	#}
-#}
+	var source: String = ""
 
-#func initialize_bayesian_belief() -> void:
-	#var prior_result: Dictionary = uncertainty_belief.create_belief(
-		#BAYES_PRIOR,
-		#0.000001,
-		#"INITIAL_PRIOR",
-		#0
-	#)
-#
-	#if prior_result.get("valid", false):
-		#active_bayesian_belief = prior_result.get("data", {}).get("belief", {})
-		#last_bayesian_status = "INITIALIZED"
-	#else:
-		#last_bayesian_status = "INIT_FAILED"
-		#print("Bayesian prior init failed: ", prior_result)
-#
-#
-#func run_bayesian_update(evidence: String) -> void:
-	#if active_bayesian_belief.is_empty():
-		#initialize_bayesian_belief()
-#
-	#var result: Dictionary = bayes_updater.update_belief(
-		#active_bayesian_belief,
-		#BAYES_LIKELIHOOD,
-		#evidence,
-		#planning_turn_counter,
-		#0.000001
-	#)
-#
-	#last_bayesian_result = result
-	#last_bayesian_evidence = evidence
-#
-	#if result.get("valid", false):
-		#active_bayesian_belief = result.get(
-			#"data", {}
-		#).get("posterior", {}).duplicate(true)
-		#last_bayesian_status = "UPDATED"
-	#else:
-		#last_bayesian_status = "FAILED"
-#
-	#print("=== BAYESIAN UPDATE ===")
-	#print(result)
+	if record_type == "INITIAL_PRIOR":
+		source = UNCERTAINTY_BELIEF.SOURCE_INITIAL_PRIOR
+	elif record_type == "BAYES_UPDATE":
+		source = UNCERTAINTY_BELIEF.SOURCE_BAYES_UPDATE
+	else:
+		return {}
+
+	return {
+		"source": source,
+		"source_turn": int(record.get("source_turn", -1)),
+		"distribution": record.get("distribution", {}).duplicate(true)
+	}
+
+
+# Menyesuaikan BayesianUpdater dengan format hasil PlanningController.
+func _update_belief_adapter(
+	prior: Dictionary,
+	evidence: String,
+	likelihood: Dictionary,
+	source_turn: int
+) -> Dictionary:
+	var bayesian_prior := _to_bayesian_belief_record(prior)
+
+	if bayesian_prior.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	var result: Dictionary = BAYES_UPDATER.update_belief(
+		bayesian_prior,
+		likelihood,
+		evidence,
+		source_turn,
+		0.000001
+	)
+
+	if not result.get("valid", false):
+		return result
+
+	var posterior: Dictionary = result.get("data", {}).get("posterior", {})
+	var posterior_source: String = str(posterior.get("source", ""))
+
+	var record_type := ""
+
+	if posterior_source == UNCERTAINTY_BELIEF.SOURCE_BAYES_UPDATE:
+		record_type = "BAYES_UPDATE"
+	else:
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	return {
+		"valid": true,
+		"errors": [],
+		"data": {
+			"belief": {
+				"type": record_type,
+				"source_turn": posterior.get("source_turn", source_turn),
+				"distribution": posterior.get("distribution", {}).duplicate(true)
+			}
+		}
+	}
+
+
+# Menyiapkan parameter transisi berdasarkan belief aktif.
+func _build_transition_params_adapter(
+	base_params: Dictionary,
+	belief: Dictionary,
+	parameter_mapping: Dictionary
+) -> Dictionary:
+	var bayesian_belief := _to_bayesian_belief_record(belief)
+
+	if bayesian_belief.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	return TRANSITION_MODEL.build_transition_params(
+		base_params,
+		bayesian_belief,
+		parameter_mapping,
+		0.000001
+	)
+	
+# Mengambil belief aktif dari PlanningController.
+func _get_belief_adapter() -> Dictionary:
+	if planning_controller == null:
+		return {}
+
+	var belief: Dictionary = planning_controller.get_active_belief_record()
+
+	if belief.is_empty():
+		return {}
+
+	return belief.duplicate(true)
+
+# Menyediakan data outcome untuk perhitungan MEU.
+func _get_meu_provider_adapter(
+	belief: Dictionary,
+	outcomes_by_action: Dictionary,
+	outcome_likelihood: Dictionary
+) -> Dictionary:
+	if belief.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	if outcomes_by_action.is_empty():
+		return {
+			"valid": false,
+			"errors": ["EMPTY_OUTCOMES_BY_ACTION"],
+			"data": {}
+		}
+
+	return {
+		"valid": true,
+		"errors": [],
+		"data": {
+			"outcomes_by_action": outcomes_by_action.duplicate(true),
+			"outcome_likelihood": outcome_likelihood.duplicate(true)
+		}
+	}
+
+
+# Menghubungkan konfigurasi Bayesian ke PlanningController.
+func configure_bayesian_system(
+	model_config: Dictionary,
+	utility_map: Dictionary,
+	initial_prior: Dictionary,
+	allowed_evidence_values: Array
+) -> Dictionary:
+
+	if planning_controller == null:
+		return {
+			"valid": false,
+			"errors": ["PLANNING_CONTROLLER_NOT_AVAILABLE"],
+			"data": {}
+		}
+
+	var result: Dictionary = planning_controller.configure_uncertainty_advisory(
+		model_config,
+		utility_map,
+		Callable(self, "_get_belief_adapter"),
+		Callable(self, "_build_transition_params_adapter"),
+		Callable(self, "_get_meu_provider_adapter"),
+		Callable(),
+		Callable(),
+		Callable(),
+		initial_prior,
+		Callable(),
+		allowed_evidence_values
+	)
+
+	print("===== BAYESIAN CONFIGURATION =====")
+	print("Valid: ", result.get("valid", false))
+	print("Errors: ", result.get("errors", []))
+	print("Active belief: ", planning_controller.get_active_belief_record())
+	print("==================================")
+
+	return result

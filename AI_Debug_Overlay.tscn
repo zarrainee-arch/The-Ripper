@@ -12,6 +12,8 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 2.0
+offset_right = 2.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -21,7 +23,7 @@ layout_mode = 0
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 380.0
-offset_bottom = 513.0
+offset_bottom = 695.0
 
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer" unique_id=1075569740]
 layout_mode = 2
@@ -59,7 +61,7 @@ text = "X"
 [node name="DebugTabs" type="TabContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox" unique_id=824882428]
 layout_mode = 2
 theme_override_constants/icon_separation = 4
-current_tab = 6
+current_tab = 8
 script = ExtResource("1_deq85")
 
 [node name="Overview" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=1517935198]
@@ -71,7 +73,7 @@ metadata/_tab_index = 0
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Overview" unique_id=1540866727]
 layout_mode = 0
 offset_right = 332.0
-offset_bottom = 393.0
+offset_bottom = 571.0
 theme_override_constants/margin_top = 12
 
 [node name="OverviewVBox" type="VBoxContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Overview/MarginContainer" unique_id=1731430061]
@@ -111,7 +113,7 @@ metadata/_tab_index = 1
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Inference" unique_id=101168553]
 layout_mode = 0
 offset_right = 337.0
-offset_bottom = 396.0
+offset_bottom = 574.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Inference/MarginContainer" unique_id=62809693]
@@ -186,7 +188,7 @@ metadata/_tab_index = 2
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Planning" unique_id=1602878137]
 layout_mode = 0
 offset_right = 336.0
-offset_bottom = 395.0
+offset_bottom = 570.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Planning/MarginContainer" unique_id=22313866]
@@ -231,7 +233,7 @@ text = "Urutan aksi yang ditemukan planner"
 
 [node name="NoPlanReasonTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Planning/MarginContainer/ScrollContainer/PlanningVBox" unique_id=2126826990]
 layout_mode = 2
-text = "FAILURE REASON"
+text = "GOAL STATUS"
 
 [node name="NoPlanReasonLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Planning/MarginContainer/ScrollContainer/PlanningVBox" unique_id=2139000001]
 layout_mode = 2
@@ -245,7 +247,7 @@ metadata/_tab_index = 3
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/History" unique_id=24833323]
 layout_mode = 0
 offset_right = 338.0
-offset_bottom = 396.0
+offset_bottom = 576.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/History/MarginContainer" unique_id=1620517024]
@@ -270,7 +272,7 @@ metadata/_tab_index = 4
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Minimax" unique_id=1604991475]
 layout_mode = 0
 offset_right = 338.0
-offset_bottom = 395.0
+offset_bottom = 575.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Minimax/MarginContainer" unique_id=480603613]
@@ -327,7 +329,7 @@ metadata/_tab_index = 5
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Alpha Beta" unique_id=686871441]
 layout_mode = 0
 offset_right = 339.0
-offset_bottom = 396.0
+offset_bottom = 573.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Alpha Beta/MarginContainer" unique_id=945304692]
@@ -377,13 +379,14 @@ layout_mode = 2
 text = "Waiting for AI..."
 
 [node name="Belief_Bayes" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=1868505863]
+visible = false
 layout_mode = 2
 metadata/_tab_index = 6
 
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes" unique_id=1991605776]
 layout_mode = 0
 offset_right = 338.0
-offset_bottom = 395.0
+offset_bottom = 573.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes/MarginContainer" unique_id=595125393]
@@ -424,11 +427,11 @@ text = "BAYESIAN UPDATE"
 layout_mode = 2
 text = "Waiting for AI..."
 
-[node name="EvidanceTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes/MarginContainer/ScrollContainer/BeliefBayesVBox" unique_id=412173649]
+[node name="EvidenceTitleLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes/MarginContainer/ScrollContainer/BeliefBayesVBox" unique_id=412173649]
 layout_mode = 2
-text = "EVIDANCE HANDLING"
+text = "EVIDENCE HANDLING"
 
-[node name="EvidanceLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes/MarginContainer/ScrollContainer/BeliefBayesVBox" unique_id=1772465805]
+[node name="EvidenceLabel" type="Label" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/Belief_Bayes/MarginContainer/ScrollContainer/BeliefBayesVBox" unique_id=1772465805]
 layout_mode = 2
 text = "Waiting for AI..."
 
@@ -440,7 +443,7 @@ metadata/_tab_index = 7
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MEU" unique_id=844409944]
 layout_mode = 0
 offset_right = 337.0
-offset_bottom = 396.0
+offset_bottom = 577.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MEU/MarginContainer" unique_id=1311320212]
@@ -491,14 +494,13 @@ text = "Waiting for AI..."
 autowrap_mode = 2
 
 [node name="MDP_VI" type="Control" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs" unique_id=2037673451]
-visible = false
 layout_mode = 2
 metadata/_tab_index = 8
 
 [node name="MarginContainer" type="MarginContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI" unique_id=1961620302]
 layout_mode = 0
 offset_right = 337.0
-offset_bottom = 396.0
+offset_bottom = 578.0
 theme_override_constants/margin_top = 12
 
 [node name="ScrollContainer" type="ScrollContainer" parent="UIRoot/PanelContainer/MarginContainer/MainVBox/DebugTabs/MDP_VI/MarginContainer" unique_id=1369219180]

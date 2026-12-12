@@ -1,4 +1,3 @@
-
 extends Control
 
 const DIFFICULTY_SCENE = "res://select_difficulty.tscn"
@@ -67,3 +66,8 @@ func update_selected(selected: String) -> void:
 		"astar_euclidean":
 			button_euclidean.texture_normal = euclidean_selected
 			button_euclidean.texture_hover = euclidean_selected
+
+#func _unhandled_input(event: InputEvent) -> void:
+	#if event is InputEventKey:
+		#if event.pressed and not event.echo and event.keycode == KEY_SPACE:
+			#get_tree().change_scene_to_file("res://main_menu.tscn")

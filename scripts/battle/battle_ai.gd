@@ -27,14 +27,43 @@ func set_action_order(order: Array) -> void:
 
 # Fungsi untuk memintai ai mencari action terbaik (hanya untuk melakukan pencarian)
 func get_best_action(state, evaluation) -> SearchResult:
-	# Untuk menampung hasil pencarian
+	print("\n========== BATTLE AI ==========")
+	print("[BattleAI] Fungsi get_best_action() dipanggil.")
+	print("[BattleAI] Algorithm: ", algorithm)
+	print("[BattleAI] Depth: ", depth)
+	print("[BattleAI] State: ", state)
+	print("[BattleAI] Evaluation tersedia: ", evaluation != null)
+
 	var result: Dictionary
-	# Jika algoritma yang dipilih adalah alpha-beta, gunakan object alpha-beta
+
 	if algorithm == "alpha_beta":
-		result = alpha_beta.find_best_action(state, evaluation) 
-	# Jika bukan alpha-beta, gunakan minimax
-	else :
+		print("[BattleAI] Menjalankan Alpha-Beta...")
+		result = alpha_beta.find_best_action(state, evaluation)
+	else:
+		print("[BattleAI] Menjalankan Minimax...")
 		result = minimax.find_best_action(state, evaluation)
+
+	print("[BattleAI] Search result: ", result)
+
+	var required_keys = [
+		"best_action",
+		"best_score",
+		"node_count",
+		"depth",
+		"action_scores",
+		"execution_time_ms"
+	]
+
+	for key in required_keys:
+		if not result.has(key):
+			push_error("[BattleAI] Hasil pencarian tidak memiliki key: " + key)
+			return null
+
+	print("[BattleAI] Best Action: ", result["best_action"])
+	print("[BattleAI] Best Score: ", result["best_score"])
+	print("[BattleAI] Node Count: ", result["node_count"])
+	print("[BattleAI] Execution Time: ", result["execution_time_ms"], " ms")
+	print("================================")
 
 	# Mengubah dictionary hasil pencarian menjadi SearchResult
 	return SearchResult.new(

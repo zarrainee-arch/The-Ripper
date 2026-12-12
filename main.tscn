@@ -741,6 +741,41 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_ycdy4")
 text = "POTION
 "
 
+[node name="ConfirmCenter" type="CenterContainer" parent="BattleUI" unique_id=983598643]
+offset_right = 500.0
+offset_bottom = 200.0
+
+[node name="ConfirmPanel" type="PanelContainer" parent="BattleUI/ConfirmCenter" unique_id=1502700921]
+custom_minimum_size = Vector2(500, 200)
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="BattleUI/ConfirmCenter/ConfirmPanel" unique_id=484158444]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="BattleUI/ConfirmCenter/ConfirmPanel/VBoxContainer" unique_id=3117835]
+layout_mode = 2
+text = "RETURN TO MENU?"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MessageLabel" type="Label" parent="BattleUI/ConfirmCenter/ConfirmPanel/VBoxContainer" unique_id=1834799741]
+layout_mode = 2
+text = "Are you sure you want to leave this battle?"
+horizontal_alignment = 1
+
+[node name="HBoxContainer" type="HBoxContainer" parent="BattleUI/ConfirmCenter/ConfirmPanel/VBoxContainer" unique_id=1423095156]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="YesButton" type="Button" parent="BattleUI/ConfirmCenter/ConfirmPanel/VBoxContainer/HBoxContainer" unique_id=319387046]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+
+[node name="NoButton" type="Button" parent="BattleUI/ConfirmCenter/ConfirmPanel/VBoxContainer/HBoxContainer" unique_id=1052794099]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+
 [node name="ResultLabel" type="Label" parent="BattleUI" unique_id=980908079]
 visible = false
 offset_left = 490.0

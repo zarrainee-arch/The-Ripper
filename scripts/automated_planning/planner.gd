@@ -3,14 +3,15 @@ class_name Planner
 
 # Menghubungkan Planner dengan PlanningDomain untuk menggunakan fungsi validasi aksi, penerapan aksi, goal, state key, dan heuristic.
 const DOMAIN = preload("res://scripts/automated_planning/planning_domain.gd")
-
 # Mode pencarian yang dapat digunakan oleh planner.
 const MODE_UCS := "UCS"
 const MODE_ASTAR := "ASTAR"
-
 # Batas maksimum jumlah node yang boleh diekspansi selama pencarian.
 # Jika batas ini tercapai sebelum goal ditemukan, pencarian dihentikan.
 const MAX_NODES := 5000
+
+# DEBUG PLANNER
+const DEBUG_PLANNER := false
 
 static func find_plan(initial_state: Dictionary, planner_mode: String = MODE_UCS) -> Dictionary:
 	# Mencatat waktu awal untuk menghitung durasi proses planning.
@@ -34,14 +35,14 @@ static func find_plan(initial_state: Dictionary, planner_mode: String = MODE_UCS
 	if planner_mode != MODE_UCS and planner_mode != MODE_ASTAR:
 		result["reason"] = "invalid_planner_mode"
 		return _finish_result(result, start_time)
-
-	initial_state["resolved"] = initial_state["alive"].duplicate()
 	
-	print("=== PLANNER INTERNAL DEBUG ===")
-	print("INITIAL STATE INSIDE PLANNER: ", initial_state)
-	print("ALIVE INSIDE PLANNER: ", initial_state.get("alive", []))
-	print("RESOLVED INSIDE PLANNER: ", initial_state.get("resolved", []))
-	print("GOAL CHECK INSIDE PLANNER: ", DOMAIN.is_goal(initial_state))
+	#menyalakan debug console
+	if DEBUG_PLANNER:
+		print("=== PLANNER INTERNAL DEBUG ===")
+		print("INITIAL STATE INSIDE PLANNER: ", initial_state)
+		print("ALIVE INSIDE PLANNER: ", initial_state.get("alive", []))
+		print("RESOLVED INSIDE PLANNER: ", initial_state.get("resolved", []))
+		print("GOAL CHECK INSIDE PLANNER: ", DOMAIN.is_goal(initial_state))
 
 	# Jika seluruh NPC yang masih hidup sudah resolved sejak S0, tidak diperlukan pencarian rencana baru.
 	if DOMAIN.is_goal(initial_state):

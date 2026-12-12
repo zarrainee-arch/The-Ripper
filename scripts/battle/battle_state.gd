@@ -1,174 +1,171 @@
 
-extends RefCounted
-class_name BattleState
+extends RefCounted # Membuat class yang bisa digunakan tanpa Node.
+class_name BattleState # Nama class untuk simulasi kondisi battle.
 
-enum Action {
-	ATTACK,
-	DEFEND,
-	POTION
-}
+enum Action {ATTACK, DEFEND, POTION} # Daftar aksi yang tersedia dalam battle.
 
-const PLAYER_MAX_HP := 150
-const NPC_MAX_HP := 100
-const PLAYER_DAMAGE := 10
-const NPC_DAMAGE := 5
-const HEAL_AMOUNT := 10
+const PLAYER_MAX_HP := 100 # HP maksimal Player.
+const NPC_MAX_HP := 100 # HP maksimal NPC.
+const PLAYER_DAMAGE := 5 # Damage serangan Player.
+const NPC_DAMAGE := 5 # Damage serangan NPC.
+const DEFEND_REDUCTION := 0.5 # Pengurangan damage ketika defend.
+const HEAL_AMOUNT := 10 # Jumlah HP yang dipulihkan potion.
 
-var player_hp: int
-var npc_hps: Array[int] = []
+var player_hp: int # Menyimpan HP Player saat ini.
+var player_defending: bool = false # Menyimpan status defend Player.
+var player_potions: int = 3 # Menyimpan jumlah potion Player.
+var npc_hps: Array[int] = [] # Menyimpan HP setiap NPC.
+var npc_defendings: Array[bool] = [] # Menyimpan status defend setiap NPC.
+var npc_potions: Array[int] = [] # Menyimpan jumlah potion setiap NPC.
+var npc_turn_order: Array[int] = [] # Menyimpan urutan giliran NPC.
+var npc_turn_position: int = 0 # Menyimpan posisi NPC dalam urutan giliran.
+var current_turn: String = "PLAYER" # Menentukan giliran Player atau NPC.
+var target_index: int = 0 # Menyimpan index NPC yang menjadi target Player.
 
-var current_turn: String = "PLAYER"
-var player_defending: bool = false
-var npc_defendings: Array[bool] = []
-var player_potions: int = 3
-var npc_potions: Array[int] = []
-var target_index: int = 0
+# INISIALISASI BATTLE
+func _init(player_hp_value: int = PLAYER_MAX_HP, npc_hp_value: int = NPC_MAX_HP, turn_value: String = "PLAYER", player_potions_value: int = 3, npc_potions_value: int = 3) -> void:
+	player_hp = player_hp_value # Mengatur HP awal Player.
+	current_turn = turn_value # Mengatur giliran awal.
+	player_potions = player_potions_value # Mengatur jumlah potion Player.
+	if npc_hp_value > 0: # Memastikan HP NPC valid.
+		npc_hps.append(npc_hp_value) # Menambahkan HP NPC pertama.
+		npc_defendings.append(false) # Mengatur NPC agar tidak sedang defend.
+		npc_potions.append(npc_potions_value) # Mengatur potion NPC pertama.
+	npc_turn_order.append_array(range(npc_hps.size())) # Membuat urutan awal NPC.
 
-
-func _init(
-	player_hp_value: int = PLAYER_MAX_HP,
-	npc_hp_value: int = NPC_MAX_HP,
-	turn_value: String = "PLAYER",
-	player_potions_value: int = 3,
-	npc_potions_value: int = 3
-) -> void:
-	player_hp = player_hp_value
-	current_turn = turn_value
-	player_potions = player_potions_value
-
-	if npc_hp_value > 0:
-		npc_hps.append(npc_hp_value)
-		npc_defendings.append(false)
-		npc_potions.append(npc_potions_value)
-
-
+# MENYIAPKAN NPC DALAM BATTLE
 func setup_npcs(count: int, hp_per_npc: int = NPC_MAX_HP) -> void:
-	npc_hps.clear()
-	npc_defendings.clear()
-	npc_potions.clear()
+	npc_hps.clear() # Menghapus data HP NPC sebelumnya.
+	npc_defendings.clear() # Menghapus status defend sebelumnya.
+	npc_potions.clear() # Menghapus data potion sebelumnya.
+	npc_turn_order.clear() # Menghapus urutan NPC sebelumnya.
+	for i in range(count): # Mengulang sesuai jumlah NPC.
+		npc_hps.append(hp_per_npc) # Mengatur HP setiap NPC.
+		npc_defendings.append(false) # Mengatur status defend awal.
+		npc_potions.append(3) # Memberikan tiga potion kepada setiap NPC.
+		npc_turn_order.append(i) # Menambahkan index NPC ke urutan giliran.
+	npc_turn_position = 0 # Memulai urutan dari NPC pertama.
+	target_index = 0 # Mengatur target awal ke NPC pertama.
 
-	for i in range(count):
-		npc_hps.append(hp_per_npc)
-		npc_defendings.append(false)
-		npc_potions.append(3)
+# MENGATUR URUTAN NPC BERDASARKAN PLANNING
+func set_npc_turn_order(order: Array) -> void:
+	npc_turn_order.clear() # Menghapus urutan giliran sebelumnya.
+	for index in order: # Membaca setiap index dari urutan Planning.
+		var npc_index := int(index) # Mengubah index menjadi integer.
+		if npc_index < 0 or npc_index >= npc_hps.size(): # Memeriksa batas index NPC.
+			continue # Melewati index yang tidak valid.
+		if npc_hps[npc_index] <= 0: # Memeriksa apakah NPC sudah mati.
+			continue # Melewati NPC yang sudah mati.
+		if not npc_turn_order.has(npc_index): # Mencegah index NPC tercatat dua kali.
+			npc_turn_order.append(npc_index) # Menambahkan NPC ke urutan giliran.
+	for i in range(npc_hps.size()): # Memeriksa seluruh NPC yang tersedia.
+		if npc_hps[i] > 0 and not npc_turn_order.has(i): # Memeriksa NPC hidup yang belum masuk urutan.
+			npc_turn_order.append(i) # Menambahkan NPC yang belum tercantum.
+	npc_turn_position = 0 # Mengatur ulang posisi giliran NPC.
 
-	target_index = 0
-
-
+# MEMERIKSA KONDISI AKHIR BATTLE
 func is_terminal() -> bool:
-	if player_hp <= 0:
-		return true
+	if player_hp <= 0: # Memeriksa apakah Player sudah kalah.
+		return true # Battle berakhir jika Player mati.
+	for hp in npc_hps: # Memeriksa HP seluruh NPC.
+		if hp > 0: # Memeriksa apakah masih ada NPC hidup.
+			return false # Battle belum berakhir.
+	return true # Battle berakhir jika seluruh NPC mati.
 
-	for hp in npc_hps:
-		if hp > 0:
-			return false
-
-	return true
-
-
-func get_available_actions() -> Array:
-	if is_terminal():
-		return []
-
-	var actions: Array = [Action.ATTACK, Action.DEFEND]
-
-	if current_turn == "PLAYER":
-		if player_potions > 0 and player_hp < PLAYER_MAX_HP:
-			actions.append(Action.POTION)
-	else:
-		var target := _first_living_npc()
-		if target != -1:
-			if (
-				npc_potions[target] > 0
-				and npc_hps[target] <= NPC_MAX_HP - HEAL_AMOUNT
-			):
-				actions.append(Action.POTION)
-
-	return actions
-
-
-func apply_action_simulation(action: int) -> BattleState:
-	var next_state := BattleState.new(
-		player_hp, 0, current_turn, player_potions, 0
-	)
-
-	next_state.npc_hps = npc_hps.duplicate()
-	next_state.npc_defendings = npc_defendings.duplicate()
-	next_state.npc_potions = npc_potions.duplicate()
-	next_state.player_defending = player_defending
-	next_state.target_index = target_index
-
-	while next_state.npc_defendings.size() < next_state.npc_hps.size():
-		next_state.npc_defendings.append(false)
-
-	while next_state.npc_potions.size() < next_state.npc_hps.size():
-		next_state.npc_potions.append(3)
-
-	while next_state.npc_defendings.size() > next_state.npc_hps.size():
-		next_state.npc_defendings.pop_back()
-
-	while next_state.npc_potions.size() > next_state.npc_hps.size():
-		next_state.npc_potions.pop_back()
-
-	var target := next_state._first_living_npc()
-
-	if target == -1:
-		return next_state
-
-	if current_turn == "NPC":
-		match action:
-			Action.ATTACK:
-				var damage := PLAYER_DAMAGE
-				if next_state.player_defending:
-					damage = int(ceil(damage / 2.0))
-					next_state.player_defending = false
-				next_state.npc_hps[target] = max(
-					0, next_state.npc_hps[target] - damage
-				)
-
-			Action.DEFEND:
-				next_state.npc_defendings[target] = true
-
-			Action.POTION:
-				if next_state.npc_potions[target] > 0:
-					next_state.npc_hps[target] = min(
-						NPC_MAX_HP,
-						next_state.npc_hps[target] + HEAL_AMOUNT
-					)
-					next_state.npc_potions[target] -= 1
-
-		next_state.current_turn = "PLAYER"
-
-	else:
-		match action:
-			Action.ATTACK:
-				var damage := NPC_DAMAGE
-				if next_state.npc_defendings[target]:
-					damage = int(ceil(damage / 2.0))
-					next_state.npc_defendings[target] = false
-				next_state.player_hp = max(
-					0, next_state.player_hp - damage
-				)
-
-			Action.DEFEND:
-				next_state.player_defending = true
-
-			Action.POTION:
-				if next_state.player_potions > 0:
-					next_state.player_hp = min(
-						PLAYER_MAX_HP,
-						next_state.player_hp + HEAL_AMOUNT
-					)
-					next_state.player_potions -= 1
-
-		next_state.current_turn = "NPC"
-
-	return next_state
-
-
+# MENCARI NPC HIDUP PERTAMA
 func _first_living_npc() -> int:
-	for i in range(npc_hps.size()):
-		if npc_hps[i] > 0:
-			return i
+	for i in range(npc_hps.size()): # Memeriksa seluruh NPC.
+		if npc_hps[i] > 0: # Memeriksa apakah NPC masih hidup.
+			return i # Mengembalikan index NPC yang ditemukan.
+	return -1 # Mengembalikan -1 jika tidak ada NPC hidup.
 
-	return -1
+# MENCARI TARGET PLAYER
+func _get_player_target_index() -> int:
+	if target_index >= 0 and target_index < npc_hps.size(): # Memeriksa apakah index target valid.
+		if npc_hps[target_index] > 0: # Memeriksa apakah target masih hidup.
+			return target_index # Menggunakan target yang dipilih Player.
+	return _first_living_npc() # Menggunakan NPC hidup pertama jika target tidak valid.
+
+# MENCARI NPC BERIKUTNYA YANG MASIH HIDUP
+func _get_next_living_position(start_position: int) -> int:
+	for i in range(start_position, npc_turn_order.size()): # Memeriksa urutan mulai dari posisi tertentu.
+		var npc_index: int = npc_turn_order[i] # Mengambil index NPC dalam urutan.
+		if npc_index >= 0 and npc_index < npc_hps.size(): # Memastikan index NPC valid.
+			if npc_hps[npc_index] > 0: # Memeriksa apakah NPC masih hidup.
+				return i # Mengembalikan posisi NPC berikutnya.
+	return -1 # Mengembalikan -1 jika tidak ada NPC yang tersisa.
+
+# MENGAMBIL AKSI YANG TERSEDIA
+func get_available_actions() -> Array:
+	if is_terminal(): # Memeriksa apakah battle sudah berakhir.
+		return [] # Tidak menyediakan aksi jika battle selesai.
+	var actions: Array = [Action.ATTACK, Action.DEFEND] # Menyediakan aksi serang dan defend.
+	if current_turn == "PLAYER": # Memeriksa apakah giliran Player.
+		if player_potions > 0 and player_hp < PLAYER_MAX_HP: # Memeriksa ketersediaan potion Player.
+			actions.append(Action.POTION) # Menambahkan aksi potion.
+	elif current_turn == "NPC": # Memeriksa apakah giliran NPC.
+		var position := _get_next_living_position(npc_turn_position) # Mencari NPC yang mendapat giliran.
+		if position == -1: # Memeriksa apakah masih ada NPC yang bisa bertindak.
+			return [] # Tidak menyediakan aksi jika tidak ada NPC.
+		var npc_index: int = npc_turn_order[position] # Mengambil index NPC yang bertindak.
+		if npc_potions[npc_index] > 0 and npc_hps[npc_index] < NPC_MAX_HP: # Memeriksa kondisi potion NPC.
+			actions.append(Action.POTION) # Menambahkan aksi potion untuk NPC.
+	return actions # Mengembalikan seluruh aksi yang tersedia.
+
+# MEMBUAT SIMULASI AKSI TANPA MENGUBAH STATE ASLI
+func apply_action_simulation(action: int) -> BattleState:
+	var next_state := BattleState.new(player_hp, 0, current_turn, player_potions, 0) # Membuat state simulasi baru.
+	next_state.npc_hps = npc_hps.duplicate() # Menyalin HP NPC.
+	next_state.npc_defendings = npc_defendings.duplicate() # Menyalin status defend NPC.
+	next_state.npc_potions = npc_potions.duplicate() # Menyalin jumlah potion NPC.
+	next_state.npc_turn_order = npc_turn_order.duplicate() # Menyalin urutan giliran NPC.
+	next_state.player_defending = player_defending # Menyalin status defend Player.
+	next_state.player_potions = player_potions # Menyalin potion Player.
+	next_state.npc_turn_position = npc_turn_position # Menyalin posisi giliran NPC.
+	next_state.target_index = target_index # Menyalin target Player.
+	if next_state.is_terminal(): # Memeriksa apakah state sudah berakhir.
+		return next_state # Mengembalikan state tanpa perubahan.
+	if current_turn == "NPC": # Memeriksa apakah aksi dilakukan NPC.
+		var position := next_state._get_next_living_position(next_state.npc_turn_position) # Mencari posisi NPC yang bertindak.
+		if position == -1: # Memeriksa apakah tidak ada NPC yang tersisa.
+			next_state.current_turn = "PLAYER" # Mengembalikan giliran kepada Player.
+			return next_state # Mengakhiri simulasi.
+		var actor_index: int = next_state.npc_turn_order[position] # Mengambil index NPC yang bertindak.
+		match action: # Memproses aksi NPC.
+			Action.ATTACK: # Jika NPC memilih menyerang.
+				var damage := NPC_DAMAGE # Mengatur damage awal NPC.
+				if next_state.player_defending: # Memeriksa apakah Player sedang defend.
+					damage = int(damage * DEFEND_REDUCTION) # Mengurangi damage serangan.
+					next_state.player_defending = false # Menghapus status defend Player.
+				next_state.player_hp = max(0, next_state.player_hp - damage) # Mengurangi HP Player.
+			Action.DEFEND: # Jika NPC memilih defend.
+				next_state.npc_defendings[actor_index] = true # Mengaktifkan defend NPC.
+			Action.POTION: # Jika NPC memilih potion.
+				if next_state.npc_potions[actor_index] > 0: # Memeriksa ketersediaan potion NPC.
+					next_state.npc_hps[actor_index] = min(NPC_MAX_HP, next_state.npc_hps[actor_index] + HEAL_AMOUNT) # Memulihkan HP NPC.
+					next_state.npc_potions[actor_index] -= 1 # Mengurangi jumlah potion NPC.
+		next_state.npc_turn_position = position + 1 # Memindahkan posisi ke NPC berikutnya.
+		var next_position := next_state._get_next_living_position(next_state.npc_turn_position) # Mencari NPC berikutnya yang masih hidup.
+		if next_position == -1: # Memeriksa apakah seluruh NPC sudah bertindak.
+			next_state.current_turn = "PLAYER" # Memberikan giliran kepada Player.
+	else: # Jika aksi dilakukan Player.
+		var player_target := next_state._get_player_target_index() # Mengambil target Player.
+		if player_target == -1: # Memeriksa apakah tidak ada target hidup.
+			return next_state # Mengakhiri simulasi jika tidak ada target.
+		match action: # Memproses aksi Player.
+			Action.ATTACK: # Jika Player memilih menyerang.
+				var damage := PLAYER_DAMAGE # Mengatur damage awal Player.
+				if next_state.npc_defendings[player_target]: # Memeriksa apakah NPC sedang defend.
+					damage = int(damage * DEFEND_REDUCTION) # Mengurangi damage serangan.
+					next_state.npc_defendings[player_target] = false # Menghapus status defend NPC.
+				next_state.npc_hps[player_target] = max(0, next_state.npc_hps[player_target] - damage) # Mengurangi HP NPC.
+				next_state.target_index = player_target # Mempertahankan target yang dipilih.
+			Action.DEFEND: # Jika Player memilih defend.
+				next_state.player_defending = true # Mengaktifkan defend Player.
+			Action.POTION: # Jika Player memilih potion.
+				if next_state.player_potions > 0: # Memeriksa ketersediaan potion Player.
+					next_state.player_hp = min(PLAYER_MAX_HP, next_state.player_hp + HEAL_AMOUNT) # Memulihkan HP Player.
+					next_state.player_potions -= 1 # Mengurangi jumlah potion Player.
+		next_state.current_turn = "NPC" # Mengembalikan giliran kepada NPC.
+		next_state.npc_turn_position = 0 # Memulai kembali urutan NPC dari awal.
+	return next_state # Mengembalikan hasil simulasi.

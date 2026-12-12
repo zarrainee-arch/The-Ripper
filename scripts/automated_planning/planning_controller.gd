@@ -18,6 +18,14 @@ const REASON_CANCELLED_BATTLE_ENDED := "plan_cancelled_battle_ended"
 const REASON_CANCELLED_NO_VALID_ACTION := "plan_cancelled_no_valid_action"
 const REASON_CANCELLED_SNAPSHOT_INVALID := "plan_cancelled_snapshot_invalid"
 
+# DEBUG INFERENCE dan MEU untuk menampilkan detail hasil inference.
+const DEBUG_INFERENCE := false
+const DEBUG_MEU := false
+
+#INI YANG BARU!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+const UNCERTAINTY_BELIEF = preload("res://scripts/bayes_belief/uncertainty_belief1.gd")
+const BAYESIAN_UPDATER = preload("res://scripts/bayes_belief/bayesian_updater1.gd")
+
 # Konfigurasi Decision Making Under Uncertainty (tanpa placeholder hipotesis hardcoded)
 var uncertainty_model_config: Dictionary = {}
 var uncertainty_utility_map: Dictionary = {}
@@ -92,6 +100,8 @@ var _sent_keys: Array = []
 
 # Mencegah sinkronisasi snapshot dilakukan berulang tanpa perubahan state.
 var _fresh: bool = false
+
+var last_bayesian_result: Dictionary = {}
 
 # Mengambil prior awal dari prior_provider Zahra, konfigurasi prior eksplisit,
 # atau fallback belief_provider jika sumber prior eksplisit tidak tersedia (HDS-01 & HDS-07).
@@ -241,6 +251,7 @@ func reset_for_new_battle() -> void:
 	uncertainty_advisory.clear()
 	uncertainty_logs.clear()
 	active_belief_record.clear()
+	last_bayesian_result.clear()
 	_clear_uncertainty_caches()
 
 	if uncertainty_is_configured:
@@ -423,29 +434,33 @@ func mark_action_sent(action: Dictionary) -> void:
 
 # Memastikan hasil inference sesuai dengan NPC dan turn yang sedang berjalan.
 func _is_coordination_approved(inference_result: Dictionary, npc_id: String, turn: int) -> bool:
-	print("\n--- COORDINATION APPROVAL DEBUG ---")
-	print("Inference Result: ", inference_result)
-	print("Expected NPC: ", npc_id)
-	print("Expected Turn: ", turn)
+	if DEBUG_INFERENCE:
+		print("\n--- COORDINATION APPROVAL DEBUG ---")
+		print("Inference Result: ", inference_result)
+		print("Expected NPC: ", npc_id)
+		print("Expected Turn: ", turn)
 
 	if inference_result.is_empty():
 		print("REJECTED: inference_result is empty")
 		return false
 
 	if int(inference_result.get("turn", -1)) != turn:
-		print("REJECTED: turn mismatch")
-		print("Inference turn: ", inference_result.get("turn", -1))
+		if DEBUG_INFERENCE:
+			print("REJECTED: turn mismatch")
+			print("Inference turn: ", inference_result.get("turn", -1))
 		return false
 
 	if str(inference_result.get("subject", "")) != npc_id:
-		print("REJECTED: subject mismatch")
-		print("Inference subject: ", inference_result.get("subject", ""))
+		if DEBUG_INFERENCE:
+			print("REJECTED: subject mismatch")
+			print("Inference subject: ", inference_result.get("subject", ""))
 		return false
 
 	if str(inference_result.get("decision", "")) != DOMAIN.ACTION_COORDINATED:
-		print("REJECTED: decision mismatch")
-		print("Inference decision: ", inference_result.get("decision", ""))
-		print("Expected decision: ", DOMAIN.ACTION_COORDINATED)
+		if DEBUG_INFERENCE:
+			print("REJECTED: decision mismatch")
+			print("Inference decision: ", inference_result.get("decision", ""))
+			print("Expected decision: ", DOMAIN.ACTION_COORDINATED)
 		return false
 
 	print("APPROVED: coordination accepted")
@@ -984,6 +999,107 @@ func _normalize_battle_result(result: Variant) -> Dictionary:
 		"reason": str(result.get("reason", ""))
 	}
 
+# BLOK KODE BARUUUUUUU
+
+# Menyesuaikan BeliefRecord PlanningController dengan format BayesianUpdater.
+func _to_bayesian_belief(record: Dictionary) -> Dictionary:
+	var record_type := str(record.get("type", ""))
+	var source := ""
+
+	if record_type == "INITIAL_PRIOR":
+		source = UNCERTAINTY_BELIEF.SOURCE_INITIAL_PRIOR
+	elif record_type == "BAYES_UPDATE":
+		source = UNCERTAINTY_BELIEF.SOURCE_BAYES_UPDATE
+	else:
+		return {}
+
+	return {
+		"distribution": record.get("distribution", {}).duplicate(true),
+		"source": source,
+		"source_turn": int(record.get("source_turn", -1))
+	}
+
+
+# Memvalidasi likelihood menggunakan modul BayesianUpdater.
+func _validate_uncertainty_likelihood(likelihood: Dictionary) -> Dictionary:
+	if active_belief_record.is_empty():
+		return {
+			"valid": false,
+			"errors": ["MISSING_PRIOR"],
+			"data": {}
+		}
+
+	var hypotheses: Array = active_belief_record.get("distribution", {}).keys()
+
+	if hypotheses.is_empty():
+		return {
+			"valid": false,
+			"errors": ["EMPTY_HYPOTHESES"],
+			"data": {}
+		}
+
+	if likelihood.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_LIKELIHOOD"],
+			"data": {}
+		}
+
+	var first_row: Dictionary = likelihood.get(hypotheses[0], {})
+	var evidence_ids: Array = first_row.keys()
+
+	return BAYESIAN_UPDATER.validate_likelihood(
+		likelihood,
+		hypotheses,
+		evidence_ids,
+		uncertainty_probability_tolerance
+	)
+
+
+# Menjalankan Bayesian update dan mengembalikan format BeliefRecord controller.
+func _run_bayesian_update(
+	prior: Dictionary,
+	evidence: String,
+	likelihood: Dictionary,
+	source_turn: int
+) -> Dictionary:
+	var bayesian_prior := _to_bayesian_belief(prior)
+
+	if bayesian_prior.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	var result := BAYESIAN_UPDATER.update_belief(
+		bayesian_prior,
+		likelihood,
+		evidence,
+		source_turn,
+		uncertainty_probability_tolerance
+	)
+
+	if not result.get("valid", false):
+		return result
+
+	var posterior: Dictionary = result.get("data", {}).get("posterior", {})
+
+	return {
+		"valid": true,
+		"errors": [],
+		"data": {
+			"belief": {
+				"type": "BAYES_UPDATE",
+				"source_turn": posterior.get("source_turn", source_turn),
+				"distribution": posterior.get("distribution", {}).duplicate(true)
+			},
+			"bayes": result.get("data", {}).duplicate(true)
+		}
+	}
+
+#SAMPAI SINII
+
 # Mengambil NPC hidup yang belum berhasil menyelesaikan slot aksinya.
 func _get_unresolved_alive() -> Array:
 	var unresolved: Array = []
@@ -1002,6 +1118,7 @@ func configure_uncertainty_advisory(model_config: Dictionary, utility_map: Dicti
 	uncertainty_fallback_active = false
 	uncertainty_advisory.clear()
 	active_belief_record.clear()
+	last_bayesian_result.clear()
 	_used_turn_slots.clear()
 	_processed_evidence_ids.clear()
 	_clear_uncertainty_caches()
@@ -1083,20 +1200,15 @@ func process_uncertainty_evidence(event_epoch: int, turn: int, source_id: String
 	if _used_turn_slots.has(turn_slot_key):
 		return _uncertainty_fail_and_log("TURN_EVIDENCE_SLOT_OCCUPIED", [], null, 0, null, null, null, null, false)
 
-	# 4. Validasi evidence dan likelihood melalui modul Zahra (validate_likelihood).
-	if not uncertainty_likelihood_validator.is_valid():
-		return _uncertainty_fail_and_log("LIKELIHOOD_VALIDATOR_UNAVAILABLE", [], "LIKELIHOOD_VALIDATOR_UNAVAILABLE", 0, null, null, null, null, false)
+	# 4. Validasi likelihood menggunakan BayesianUpdater.
+	var likelihood_check: Dictionary = _validate_uncertainty_likelihood(likelihood)
 
-	var likelihood_check: Variant = uncertainty_likelihood_validator.call(likelihood)
 	if not _uncertainty_result_is_valid(likelihood_check):
-		var lh_errors: Array = likelihood_check.get("errors", []) if likelihood_check is Dictionary else []
+		var lh_errors: Array = likelihood_check.get("errors", [])
 		return _uncertainty_fail_and_log("INVALID_LIKELIHOOD", lh_errors, null, 0, null, null, null, null, false)
 
-	# 5. Jalankan Bayesian update (update_belief) dengan mempertahankan belief aktif jika gagal.
-	if not uncertainty_bayesian_updater.is_valid():
-		return _uncertainty_fail_and_log("BAYESIAN_UPDATER_UNAVAILABLE", [], "BAYESIAN_UPDATER_UNAVAILABLE", 0, null, null, null, null, false)
-
-	var update_result: Variant = uncertainty_bayesian_updater.call(
+	# 5. Jalankan Bayesian update menggunakan modul BayesianUpdater.
+	var update_result: Dictionary = _run_bayesian_update(
 		active_belief_record,
 		evidence_value,
 		likelihood,
@@ -1117,9 +1229,12 @@ func process_uncertainty_evidence(event_epoch: int, turn: int, source_id: String
 	if not belief_errors.is_empty():
 		return _uncertainty_fail_and_log("INVALID_BELIEF_RECORD", belief_errors, null, 0, null, null, null, null, false)
 
-	# 6. Jika validasi lulus, simpan belief baru, catat identitas evidence, dan kunci slot turn.
+		# 6. Jika validasi lulus, simpan belief baru, catat identitas evidence, dan kunci slot turn.
 	active_belief_record = (raw_new_belief as Dictionary).duplicate(true)
 	active_belief_epoch = battle_epoch
+
+	# Simpan hasil perhitungan Bayesian untuk ditampilkan pada overlay.
+	last_bayesian_result = update_result.get("data", {}).get("bayes", {}).duplicate(true)
 
 	# Tandai advisory sebelumnya sebagai kedaluwarsa karena belief baru saja berubah (HDS-06).
 	uncertainty_advisory.clear()
@@ -1131,7 +1246,10 @@ func process_uncertainty_evidence(event_epoch: int, turn: int, source_id: String
 		"valid": true,
 		"errors": [],
 		"data": {
-			"belief": active_belief_record.duplicate(true)
+			"belief": active_belief_record.duplicate(true),
+			"bayes": last_bayesian_result.duplicate(true),
+			"evidence": evidence_value,
+			"source_turn": turn
 		}
 	}
 
@@ -1694,8 +1812,9 @@ func _resolve_outcome_probability(action_id: Variant, outcome: Dictionary, outco
 # Menghitung Expected Utility untuk setiap alternatif tindakan dengan cache MEU terpisah (HDS-06).
 # Memastikan total probabilitas seluruh outcome untuk setiap action tepat 1.0 dalam toleransi (poin A).
 func _calculate_uncertainty_meu(belief: Dictionary, belief_dist: Dictionary) -> Dictionary:
-	print("MEU BELIEF: ", belief)
-	print("MEU BELIEF DIST: ", belief_dist)
+	if DEBUG_MEU:
+		print("MEU BELIEF: ", belief)
+		print("MEU BELIEF DIST: ", belief_dist)
 
 	var outcome_result = uncertainty_meu_provider.call(belief)
 
@@ -1716,7 +1835,8 @@ func _calculate_uncertainty_meu(belief: Dictionary, belief_dist: Dictionary) -> 
 	# Memeriksa cache MEU sebelum menghitung ulang (HDS-06).
 	var meu_key := _build_meu_cache_key(belief_dist, outcomes_by_action, outcome_likelihood)
 
-	print("MEU CACHE KEY: ", meu_key)
+	if DEBUG_MEU:
+		print("MEU CACHE KEY: ", meu_key)
 
 	if meu_key == _meu_cache_key and not _meu_cache_result.is_empty():
 		return _meu_cache_result.duplicate(true)
@@ -1936,3 +2056,70 @@ func set_planner_mode(mode: String) -> void:
 
 	print("PLANNER MODE SET: ", planner_mode)
 		
+
+
+# INIIIII BARUUUUUUUUUUUUUUU
+# Menjalankan Bayesian update dan mengembalikan format BeliefRecord controller.
+func _update_bayesian_belief(
+	prior: Dictionary,
+	evidence: String,
+	likelihood: Dictionary,
+	turn: int
+) -> Dictionary:
+	var bayesian_prior := _to_bayesian_belief(prior)
+
+	if bayesian_prior.is_empty():
+		return {
+			"valid": false,
+			"errors": ["INVALID_BELIEF_RECORD"],
+			"data": {}
+		}
+
+	var result := BAYESIAN_UPDATER.update_belief(
+		bayesian_prior,
+		likelihood,
+		evidence,
+		turn,
+		uncertainty_probability_tolerance
+	)
+
+	if not result.get("valid", false):
+		return result
+
+	var posterior: Dictionary = result.get("data", {}).get("posterior", {})
+
+	var controller_belief := {
+		"type": "BAYES_UPDATE",
+		"source_turn": int(posterior.get("source_turn", turn)),
+		"distribution": posterior.get("distribution", {}).duplicate(true)
+	}
+
+	return {
+		"valid": true,
+		"errors": [],
+		"data": {
+			"belief": controller_belief
+		}
+	}
+	
+# Memvalidasi likelihood berdasarkan hipotesis dan evidence yang aktif.
+func _validate_bayesian_likelihood(likelihood: Dictionary) -> Dictionary:
+	if active_belief_record.is_empty():
+		return {
+			"valid": false,
+			"errors": ["EMPTY_ACTIVE_BELIEF"],
+			"data": {}
+		}
+
+	var distribution: Dictionary = active_belief_record.get("distribution", {})
+	var hypotheses: Array = distribution.keys()
+
+	return BAYESIAN_UPDATER.validate_likelihood(
+		likelihood,
+		hypotheses,
+		uncertainty_allowed_evidence_values,
+		uncertainty_probability_tolerance
+	)
+
+func get_last_bayesian_result() -> Dictionary:
+	return last_bayesian_result.duplicate(true)

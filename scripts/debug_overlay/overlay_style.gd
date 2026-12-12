@@ -4,6 +4,18 @@ var game
 var battle_system
 var planning_controller
 
+# SNAPSHOT STAGE 4
+var latest_snapshot: Dictionary = {} # Menyimpan snapshot terbaru.
+var latest_snapshot_key: Array[int] = [] # Menyimpan urutan snapshot terbaru.
+var snapshot_epoch_floor: int = 0 # Menolak snapshot dari battle sebelumnya.
+const SNAPSHOT_SECTIONS: Array[String] = [ # Daftar section yang diterima.
+	"belief", # Data belief.
+	"bayes", # Hasil Bayesian update.
+	"expected_utility", # Hasil MEU.
+	"value_iteration", # Hasil Value Iteration.
+	"policy" # Hasil policy MDP.
+]
+
 # Overview UI References
 var round_label: Label
 var player_hp_label: Label
@@ -60,12 +72,12 @@ var inference_conclusion_label: Label
 var inference_decision_label: Label
 var inference_reasoning_label: Label
 
-## Bayesian UI References
-#var distribution_label: Label
-#var validation_label: Label
-#var marginal_label: Label
-#var bayes_update_label: Label
-#var evidence_label: Label
+# Bayesian UI References
+var distribution_label: Label
+var validation_label: Label
+var marginal_label: Label
+var bayes_update_label: Label
+var evidence_label: Label
 
 func _ready():
 	game = get_parent()
@@ -73,6 +85,10 @@ func _ready():
 
 	if battle_system:
 		planning_controller = battle_system.planning_controller
+		if planning_controller:
+			planning_controller.set_uncertainty_overlay(self)
+		else:
+			push_warning("PlanningController tidak ditemukan!")
 	else:
 		push_warning("BattleSystem tidak ditemukan!")
 
@@ -159,13 +175,16 @@ func _ready():
 	inference_decision_label = find_child("DecisionLabel", true, false)
 	inference_reasoning_label = find_child("ReasoningLabel", true, false)
 	
-	## Bayesian UI References
-	#distribution_label = find_child("DistributionLabel", true, false)
-	#validation_label = find_child("ValidationLabel", true, false)
-	#marginal_label = find_child("MarginalLabel2", true, false)
-	#bayes_update_label = find_child("BayesUpdateLabel", true, false)
-	#evidence_label = find_child("EvidenceLabel", true, false)
+	# Bayesian UI References
+	distribution_label = find_child("DistributionLabel", true, false)
+	validation_label = find_child("ValidationLabel", true, false)
+	marginal_label = find_child("MarginalLabel2", true, false)
+	bayes_update_label = find_child("BayesUpdateLabel", true, false)
+	evidence_label = find_child("EvidenceLabel", true, false)
 	
+	print("EVIDENCE LABEL NODE: ", evidence_label)
+	if evidence_label != null:print("EVIDENCE LABEL PATH: ", evidence_label.get_path())
+		
 	apply_style(self)
 	visible = false
 
@@ -184,7 +203,7 @@ func _process(_delta):
 	update_mdp_debug()
 	update_meu_debug()
 	update_inference_debug()
-	#update_bayesian_debug()
+	update_bayesian_debug()
 
 	overview_refresh_elapsed += _delta
 
@@ -784,71 +803,215 @@ func update_inference_debug() -> void:
 			reasoning_text = "No rules matched."
 
 		inference_reasoning_label.text = reasoning_text
-#
-# BAYESIAN
-#func update_bayesian_debug() -> void:
-	#if battle_system == null:
-		#return
-#
-	#var belief: Dictionary = battle_system.active_bayesian_belief
-	#var result: Dictionary = battle_system.last_bayesian_result
-	#var evidence: String = battle_system.last_bayesian_evidence
-	#var status: String = battle_system.last_bayesian_status
-#
-	# DISTRIBUTION
-	#if distribution_label != null:
-		#var distribution_text := ""
-#
-		#var distribution: Dictionary = belief.get("distribution", {})
-#
-		#if distribution.is_empty():
-			#distribution_text = "Belief belum tersedia."
-		#else:
-			#for hypothesis in distribution:
-				#distribution_text += "%s : %.6f\n" % [
-					#hypothesis,
-					#float(distribution[hypothesis])
-				#]
-#
-		#distribution_label.text = distribution_text
-#
-	# VALIDATION
-	#if validation_label != null:
-		#if belief.is_empty():
-			#validation_label.text = "Belief belum diinisialisasi."
-		#else:
-			#validation_label.text = "Status: %s" % status
+		
+
+# MEMBANDINGKAN URUTAN SNAPSHOT
+func _is_snapshot_newer(candidate: Array[int], current: Array[int]) -> bool:
+	# Membandingkan epoch terlebih dahulu.
+	if candidate[0] != current[0]:
+		return candidate[0] > current[0]
+	# Membandingkan nomor turn jika epoch sama.
+	if candidate[1] != current[1]:
+		return candidate[1] > current[1]
+	# Membandingkan sequence jika epoch dan turn sama.
+	return candidate[2] > current[2]
+
+
+# MEMVALIDASI SECTION SNAPSHOT
+func _validate_snapshot_section(section: Dictionary) -> bool:
+	# Memastikan semua field wajib tersedia.
+	if not section.has("valid") or not section.has("errors") or not section.has("data"):
+		return false
+	# Memastikan tipe valid adalah Boolean.
+	if typeof(section["valid"]) != TYPE_BOOL:
+		return false
+	# Memastikan errors berupa Array.
+	if typeof(section["errors"]) != TYPE_ARRAY:
+		return false
+	# Memastikan data berupa Dictionary.
+	if typeof(section["data"]) != TYPE_DICTIONARY:
+		return false
+	# Section memenuhi struktur Result.
+	return true
+
+
+# MERAKIT SNAPSHOT
+func assemble_snapshot(
+	battle_epoch: int,
+	turn: int,
+	sequence_id: int,
+	sections: Dictionary
+) -> Dictionary:
+	# Menolak metadata negatif.
+	if battle_epoch < 0 or turn < 0 or sequence_id < 0:
+		return {
+			"valid": false,
+			"errors": ["INVALID_SNAPSHOT"],
+			"data": {}
+		}
+	
+	# Memeriksa apakah snapshot berasal dari battle sebelumnya.
+	var is_old_epoch := battle_epoch < snapshot_epoch_floor
+	
+	# Memastikan setiap section yang dikirim dikenal dan berbentuk Dictionary.
+	for section_name in sections:
+		if not SNAPSHOT_SECTIONS.has(str(section_name)):
+			return {
+				"valid": false,
+				"errors": ["INVALID_SNAPSHOT"],
+				"data": {}
+			}
+		if typeof(sections[section_name]) != TYPE_DICTIONARY:
+			return {
+				"valid": false,
+				"errors": ["INVALID_SNAPSHOT"],
+				"data": {}
+			}
+		# Memastikan struktur Result section benar.
+		if not _validate_snapshot_section(sections[section_name]):
+			return {
+				"valid": false,
+				"errors": ["INVALID_SNAPSHOT"],
+				"data": {}
+			}
+	# Membentuk kunci urutan snapshot.
+	var candidate_key: Array[int] = [
+		battle_epoch,
+		turn,
+		sequence_id
+	]
+		# Menentukan apakah snapshot termasuk data lama.
+	var is_history := is_old_epoch
+	if not is_history and not latest_snapshot_key.is_empty():
+		is_history = not _is_snapshot_newer(candidate_key, latest_snapshot_key)
+		
+	# Membentuk snapshot baru dengan salinan data.
+	var snapshot: Dictionary = {
+		"battle_epoch": battle_epoch,
+		"turn": turn,
+		"sequence_id": sequence_id,
+		"is_history": is_history,
+		"sections": sections.duplicate(true)
+	}
+	# Hanya snapshot terbaru yang boleh memperbarui cache.
+	if not is_history:
+		latest_snapshot = snapshot.duplicate(true)
+		latest_snapshot_key = candidate_key.duplicate()
+	# Mengembalikan snapshot yang sudah dirakit.
+	return {
+		"valid": true,
+		"errors": [],
+		"data": snapshot
+	}
+
+
+# MEMBERSIHKAN SNAPSHOT SAAT BATTLE BERGANTI
+func clear(next_battle_epoch: int) -> void:
+	# Menolak epoch negatif.
+	if next_battle_epoch < 0:
+		push_warning("Snapshot epoch tidak valid.")
+		return
+	# Memperbarui batas minimum epoch.
+	snapshot_epoch_floor = next_battle_epoch
+	# Menghapus snapshot dari battle sebelumnya.
+	latest_snapshot.clear()
+	# Menyiapkan urutan awal untuk battle baru.
+	latest_snapshot_key = [
+		next_battle_epoch,
+		-1,
+		-1
+	]
+	
+	
+# BAYESIAN DEBUG
+
+func update_bayesian_debug() -> void:
+	if planning_controller == null:
+		return
+
+	var belief: Dictionary = planning_controller.get_active_belief_record()
+
+	if belief.is_empty():
+		if distribution_label:
+			distribution_label.text = "Belief: Belum tersedia"
+		if validation_label:
+			validation_label.text = "Status: WAITING"
+		if marginal_label:
+			marginal_label.text = "Marginal Probability: Belum tersedia"
+		if bayes_update_label:
+			bayes_update_label.text = "Belum ada Bayesian update."
+		if evidence_label:
+			evidence_label.text = "Evidence: -"
+		return
+
+	# DISTRIBUSI BELIEF
+	var distribution: Dictionary = belief.get("distribution", {})
+	var distribution_text := ""
+
+	for hypothesis in distribution:
+		distribution_text += "%s: %.4f\n" % [
+			str(hypothesis),
+			float(distribution[hypothesis])
+		]
+
+	if distribution_label:
+		distribution_label.text = (
+			distribution_text if not distribution_text.is_empty()
+			else "Distribusi belum tersedia."
+		)
+
+	# STATUS VALIDASI
+	var source := str(belief.get("type", belief.get("source", "UNKNOWN")))
+	var source_turn := int(belief.get("source_turn", -1))
+
+	if validation_label:
+		validation_label.text = (
+			"Status: VALID\n"
+			+ "Source: " + source + "\n"
+			+ "Source Turn: " + str(source_turn)
+		)
+
+	
+	# HASIL BAYESIAN UPDATE
+	var bayes_data: Dictionary = planning_controller.get_last_bayesian_result()
+
+	if marginal_label:
+		if bayes_data.is_empty():
+			marginal_label.text = "Marginal: Belum ada perhitungan."
+		else:
+			var marginal = bayes_data.get("marginal", null)
+			marginal_label.text = (
+				"Marginal Probability: %.6f" % float(marginal)
+				if marginal != null
+				else "Marginal: Tidak tersedia."
+			)
+
+	# DETAIL BAYESIAN UPDATE
+	if bayes_update_label:
+		if bayes_data.is_empty():
+			bayes_update_label.text = "Belum ada Bayesian update."
+		else:
+			var terms: Array = bayes_data.get("terms", [])
+			var detail := "Bayesian Update Berhasil\n"
+			detail += "Evidence: " + str(bayes_data.get("evidence", "-")) + "\n\n"
+
+			detail += "Perhitungan:\n"
+			for term in terms:
+				detail += "%s: %.4f x %.4f = %.6f\n" % [
+					str(term.get("hypothesis", "-")),
+					float(term.get("prior", 0.0)),
+					float(term.get("likelihood", 0.0)),
+					float(term.get("contribution", 0.0))
+				]
+
+			bayes_update_label.text = detail
 
 	# EVIDENCE
-	#if evidence_label != null:
-		#evidence_label.text = evidence
-#
-	# MARGINAL
-	#if marginal_label != null:
-		#if result.get("valid", false):
-			#var data: Dictionary = result.get("data", {})
-			#marginal_label.text = str(data.get("marginal", "-"))
-		#else:
-			#marginal_label.text = "-"
-#
-	# BAYES UPDATE / POSTERIOR
-	#if bayes_update_label != null:
-		#if result.get("valid", false):
-			#var data: Dictionary = result.get("data", {})
-			#var posterior: Dictionary = data.get("posterior", {})
-			#var posterior_distribution: Dictionary = posterior.get("distribution", {})
-#
-			#var posterior_text := ""
-#
-			#for hypothesis in posterior_distribution:
-				#posterior_text += "%s : %.6f\n" % [
-					#hypothesis,
-					#float(posterior_distribution[hypothesis])
-				#]
-#
-			#bayes_update_label.text = posterior_text
-		#else:
-			#if result.is_empty():
-				#bayes_update_label.text = "Belum ada Bayesian update."
-			#else:
-				#bayes_update_label.text = str(result.get("errors", []))
+	if evidence_label:
+		if bayes_data.is_empty():
+			evidence_label.text = "Evidence: Belum ada"
+		else:
+			evidence_label.text = (
+				"Evidence: " + str(bayes_data.get("evidence", "-"))
+				+ "\nTurn: " + str(source_turn)
+			)
